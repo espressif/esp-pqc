@@ -12,6 +12,15 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/pqc_idf_layout.cmake")
 set(IDF_BS "${PQC_IDF_BS}")
 
+# IDF v6.2 moved these secure-features sources into shared dirs; older IDF keeps them under src/${IDF_TARGET}/. Pick whichever exists.
+if(EXISTS "${IDF_BS}/src/secure_boot/secure_boot_secure_features.c")
+    set(PQC_SECURE_BOOT_FEATURES_SRC "${IDF_BS}/src/secure_boot/secure_boot_secure_features.c")
+    set(PQC_FLASH_ENC_FEATURES_SRC "${IDF_BS}/src/flash_encryption/flash_encryption_secure_features.c")
+else()
+    set(PQC_SECURE_BOOT_FEATURES_SRC "${IDF_BS}/src/${IDF_TARGET}/secure_boot_secure_features.c")
+    set(PQC_FLASH_ENC_FEATURES_SRC "${IDF_BS}/src/${IDF_TARGET}/flash_encryption_secure_features.c")
+endif()
+
 if(esp_tee_build)
     set(tee_inc_dirs "${IDF_BS}/include"
                      "${IDF_BS}/private_include"
@@ -25,7 +34,7 @@ if(esp_tee_build)
 
     if(CONFIG_SECURE_BOOT_V2_ENABLED)
         if(CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME OR CONFIG_SECURE_SIGNED_APPS_ECDSA_V2_SCHEME)
-            list(APPEND tee_srcs "${IDF_BS}/src/${IDF_TARGET}/secure_boot_secure_features.c")
+            list(APPEND tee_srcs "${PQC_SECURE_BOOT_FEATURES_SRC}")
         endif()
     endif()
 
@@ -122,18 +131,18 @@ if(BOOTLOADER_BUILD)
     if(CONFIG_SECURE_FLASH_ENC_ENABLED)
         list(APPEND srcs
             "${IDF_BS}/src/flash_encryption/flash_encrypt.c"
-            "${IDF_BS}/src/${IDF_TARGET}/flash_encryption_secure_features.c")
+            "${PQC_FLASH_ENC_FEATURES_SRC}")
     endif()
 
     # The secure_boot_v{1,2} sources belong to esp-pqc's esp_image_verify.
     if(CONFIG_SECURE_SIGNED_ON_BOOT)
         if(CONFIG_SECURE_BOOT_V1_ENABLED OR CONFIG_SECURE_BOOT_V2_ENABLED)
-            list(APPEND srcs "${IDF_BS}/src/${IDF_TARGET}/secure_boot_secure_features.c")
+            list(APPEND srcs "${PQC_SECURE_BOOT_FEATURES_SRC}")
         endif()
     endif()
 else()
     if(CONFIG_SOC_SECURE_BOOT_SUPPORTED)
-        list(APPEND srcs "${IDF_BS}/src/${IDF_TARGET}/secure_boot_secure_features.c")
+        list(APPEND srcs "${PQC_SECURE_BOOT_FEATURES_SRC}")
     endif()
 endif()
 

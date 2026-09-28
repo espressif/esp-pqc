@@ -60,16 +60,11 @@ supports RSA-PSS-3072 and ECDSA, the classical signature sector is 4 KB either
 way, and `pqc_sign.py` reads the key type from your configuration, so the build
 workflow does not change between them.
 
-Two constraints decide which one you can use:
-
-* Secure Boot V1 is not supported. Post-quantum boot verification requires
-  Secure Boot V2 and cannot run alongside the legacy V1 scheme
-  (`CONFIG_SECURE_SIGNED_APPS_ECDSA_SCHEME`).
-* Some silicon revisions restrict ECDSA. On the ESP32-C5, ESP32-C61, ESP32-H2
-  and ESP32-P4, ECDSA-based Secure Boot V2 is not functional for certain input
-  vectors in the current revision, so ESP-IDF blocks it unless
-  `CONFIG_SECURE_BOOT_INSECURE` and `CONFIG_SECURE_BOOT_V2_FORCE_ENABLE_ECDSA`
-  are set. A future hardware revision (ECO) resolves this.
+Some silicon revisions restrict ECDSA. On the ESP32-C5, ESP32-C61, ESP32-H2 and
+ESP32-P4, ECDSA-based Secure Boot V2 is not functional for certain input vectors
+in the current revision, so ESP-IDF blocks it unless `CONFIG_SECURE_BOOT_INSECURE`
+and `CONFIG_SECURE_BOOT_V2_FORCE_ENABLE_ECDSA` are set. A future hardware
+revision (ECO) resolves this.
 
 For the targets this example supports:
 

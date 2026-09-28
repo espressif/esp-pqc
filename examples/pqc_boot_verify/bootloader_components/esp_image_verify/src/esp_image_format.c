@@ -8,13 +8,18 @@
 #include "bootloader_util.h"
 #include "esp_app_desc.h"
 #include "esp_efuse.h"
+#include "esp_idf_version.h"
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 2, 0)
+#include "esp_private/bootloader_flash_internal.h"
+#else
+#include <bootloader_flash_priv.h>
+#endif
 #include "esp_rom_sys.h"
 #include "hal/cache_ll.h"
 #include "hal/efuse_hal.h"
 #include "sdkconfig.h"
 #include "soc/soc_caps.h"
 #include "spi_flash_mmap.h"
-#include <bootloader_flash_priv.h>
 #include <bootloader_random.h>
 #include <bootloader_sha.h>
 #include <bootloader_utility.h>
