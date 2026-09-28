@@ -9,7 +9,7 @@ This example adds an ML-DSA-65 signature check to the second stage bootloader, i
 
 The post-quantum verification comes from the `esp-pqc` component, built for the bootloader. The signing side is [scripts/pqc_sign.py](scripts/pqc_sign.py), which generates the key pair, produces the header that the bootloader compiles in, and appends the signature block to the application binary during the build. The classical key and signature stay with the normal ESP-IDF Secure Boot V2 flow.
 
-Use this example to evaluate what an additional boot-time signature check costs on your own board, to prototype a signing flow where your build server holds both keys, or as a reference for how a second verification step is hooked into the bootloader and the image layout.
+This example demonstrates the performance of an added boot-time signature check. The bootloader logs CPU cycles and time for the SHA-256 hash, the ML-DSA-65 verification and the Secure Boot V2 verification.
 
 > [!IMPORTANT]
 > This example is for experimentation on a development board. It is not a production trust model or signing workflow. Signing keys are not part of the repository: generate your own, keep them confidential, and never reuse a key between a demonstration and a product.
@@ -50,7 +50,38 @@ python scripts/pqc_sign.py keygen --keys-dir keys/
 # keys/pqc_ml_dsa_65_secret.bin
 ```
 
-For the classical key, generate an RSA-3072 key with `espsecure.py` as described in the ESP-IDF Secure Boot V2 documentation.
+For the classical key, generate an RSA-3072 or ECDSA key with `espsecure.py` as
+described in the ESP-IDF Secure Boot V2 documentation.
+
+#### Choosing the classical scheme
+
+The post-quantum layer is independent of the classical algorithm. Secure Boot V2
+supports RSA-PSS-3072 and ECDSA, the classical signature sector is 4 KB either
+way, and `pqc_sign.py` reads the key type from your configuration, so the build
+workflow does not change between them.
+
+Two constraints decide which one you can use:
+
+* Secure Boot V1 is not supported. Post-quantum boot verification requires
+  Secure Boot V2 and cannot run alongside the legacy V1 scheme
+  (`CONFIG_SECURE_SIGNED_APPS_ECDSA_SCHEME`).
+* Some silicon revisions restrict ECDSA. On the ESP32-C5, ESP32-C61, ESP32-H2
+  and ESP32-P4, ECDSA-based Secure Boot V2 is not functional for certain input
+  vectors in the current revision, so ESP-IDF blocks it unless
+  `CONFIG_SECURE_BOOT_INSECURE` and `CONFIG_SECURE_BOOT_V2_FORCE_ENABLE_ECDSA`
+  are set. A future hardware revision (ECO) resolves this.
+
+For the targets this example supports:
+
+| Target | Classical scheme |
+|---|---|
+| ESP32-C3 | RSA-3072, the only hardware secure boot scheme on the chip. |
+| ESP32-C6 | RSA-3072 or ECDSA-P256, no restriction. |
+| ESP32-C5 | RSA-3072, until the hardware ECO lands. |
+
+The example defaults to RSA-3072, and the measurements in this README were taken
+with it. Check the [ESP-IDF Secure Boot V2 documentation](https://docs.espressif.com/projects/esp-idf/en/latest/esp32c5/security/secure-boot-v2.html)
+for the current state on your target.
 
 ### 2. Generate the Public Key Header
 

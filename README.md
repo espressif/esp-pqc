@@ -7,7 +7,7 @@
 
 It wraps [liboqs](https://github.com/open-quantum-safe/liboqs) for the algorithms and ships an [mbedTLS](https://github.com/Mbed-TLS/mbedtls) override that adds the TLS 1.3 support. Both come with the component, so one dependency is enough.
 
-> **Status:** `esp-pqc` is a preview project, distributed as source from GitHub. The APIs and the Kconfig option names can still change between releases, and `pqc_boot_verify` is experimental. Use a release tag if you want a fixed base, or track `main` for the newest work.
+> **Status:** `esp-pqc` is a preview project, distributed as source from GitHub. The APIs and the Kconfig option names can still change between releases, and `pqc_boot_verify` is experimental. Use a release tag if you want a fixed base, or track `main` for the newest work. See [limitations.md](limitations.md) for what the component does not do yet and what it costs.
 
 ## What You Get
 

@@ -12,7 +12,7 @@ This example shows how to sign and verify data on the device with the `esp-pqc` 
 
 The example calls the liboqs signature API that `esp-pqc` provides: `OQS_SIG_new()`, `OQS_SIG_keypair()`, `OQS_SIG_sign()`, `OQS_SIG_verify()` and `OQS_SIG_free()`. The algorithm is available because `CONFIG_LIBOQS_ENABLED` and `CONFIG_LIBOQS_ENABLE_SIG_ML_DSA` are set in [sdkconfig.defaults](./sdkconfig.defaults).
 
-Use this example as the starting point for anything where a device has to check who produced a piece of data: verifying an OTA image or a configuration blob before applying it, signing telemetry or a device attestation, or validating a command from a cloud backend. The side-by-side classical numbers help you decide where a signature check fits in that flow, since verification cost is what a device pays on every update.
+This example demonstrates the performance of ML-DSA-65 next to RSA and ECDSA on the same board. Both sets of numbers report time, CPU cycles, heap use and task stack use.
 
 ## How to Use Example
 
