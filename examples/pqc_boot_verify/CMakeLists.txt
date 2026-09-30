@@ -20,6 +20,13 @@ idf_build_set_property(EXTRA_CMAKE_ARGS
 
 project(pqc_boot_verify)
 
+if(IDF_TARGET STREQUAL "esp32")
+    message(FATAL_ERROR
+        "The pqc_boot_verify example does not support ESP32. Post-quantum boot "
+        "verification requires Secure Boot V2, which this example enables only on "
+        "the ESP32-C3, C5, C6, and S31. Set the target to one of those.")
+endif()
+
 set(CUSTOM_MEMORY_LD_IN "${CMAKE_CURRENT_LIST_DIR}/bootloader_components/main/ld/${IDF_TARGET}/memory.ld.in")
 set(CUSTOM_MEMORY_LD_OUT "${CMAKE_BINARY_DIR}/ld/memory.ld")
 message(STATUS "PQC: Using custom memory.ld.in from ${CUSTOM_MEMORY_LD_IN}")

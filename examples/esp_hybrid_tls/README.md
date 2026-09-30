@@ -9,7 +9,7 @@ This example connects over Wi-Fi to a TLS server on your network, completes a TL
 
 The TLS code is plain mbedTLS: `mbedtls_ssl_config_defaults()`, `mbedtls_x509_crt_parse()`, `mbedtls_ssl_handshake()`, `mbedtls_ssl_read()` and `mbedtls_ssl_write()`. Nothing in [main/esp_hybrid_tls.c](main/esp_hybrid_tls.c) selects an algorithm at run time. The `esp-pqc` component, pulled in through [main/idf_component.yml](main/idf_component.yml), supplies the post-quantum key exchange and certificate support that mbedTLS negotiates, and no files under `$IDF_PATH` are modified.
 
-Use this example as the starting point for a device that talks to your own server or cloud endpoint over TLS 1.3: an HTTPS client, an OTA download, or a telemetry uplink. It builds in three profiles, so you can also run the same firmware against the same server with and without post-quantum algorithms and compare handshake time and memory use on your own board before committing to one.
+This example demonstrates the performance of a TLS 1.3 handshake that uses post-quantum algorithms. The run logs the negotiated cipher suite, stack high-water marks and heap watermarks around the handshake.
 
 ## How to Use Example
 

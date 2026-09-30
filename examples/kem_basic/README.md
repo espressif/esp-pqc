@@ -9,7 +9,7 @@ This example shows how to use a key encapsulation mechanism (KEM) from the `esp-
 
 The example calls the liboqs KEM API that `esp-pqc` provides: `OQS_KEM_new()`, `OQS_KEM_keypair()`, `OQS_KEM_encaps()`, `OQS_KEM_decaps()` and `OQS_KEM_free()`. The algorithm is available because `CONFIG_LIBOQS_ENABLED` and `CONFIG_LIBOQS_ENABLE_KEM_ML_KEM` are set in [sdkconfig.defaults](./sdkconfig.defaults).
 
-Use this example as the starting point for firmware that has to agree on a session key with a peer, such as a provisioning flow, a custom secure channel over Wi-Fi or BLE, or a gateway link where you control both ends. Because every phase reports timing and memory, you can also use it to check what a key exchange costs on your target before you build a protocol around it.
+This example demonstrates the performance of ML-KEM-768 on your target board. Each phase reports time, CPU cycles, heap use and task stack use.
 
 ## How to Use Example
 
