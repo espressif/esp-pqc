@@ -88,7 +88,14 @@ if(CONFIG_LIBOQS_ENABLED)
             "${LIBOQS_DIR}/liboqs — run "
             "'git submodule update --init --recursive'.")
     endif()
+    # liboqs runs "set(CMAKE_BUILD_TYPE Release CACHE STRING ... FORCE)" when
+    # CMAKE_BUILD_TYPE is empty, as it is under ESP-IDF. A cache entry is
+    # project-wide, so every file in the image (IDF, FreeRTOS, the app) would
+    # get CMAKE_C_FLAGS_RELEASE = "-O3 -DNDEBUG": -O3 is overridden by IDF's
+    # later -O flag anyway, while -DNDEBUG silently disables every assert().
+    set(CMAKE_BUILD_TYPE None)
     add_subdirectory("${LIBOQS_DIR}/liboqs" liboqs_build EXCLUDE_FROM_ALL)
+    unset(CMAKE_BUILD_TYPE)
     disable_pic_for_all_targets("${LIBOQS_DIR}/liboqs")
 
     # Restore install() and export() commands
