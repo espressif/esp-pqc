@@ -1,6 +1,6 @@
 /*
  * SPDX-FileCopyrightText: The mlkem-native project authors
- * SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT
  */
@@ -9,8 +9,9 @@
  * Override: serial-only x4 implementation for ESP32.
  * Maps x4 calls to sequential single-stream fips202_kyber calls.
  *
- * Selected via MLK_CONFIG_FIPS202X4_CUSTOM_HEADER, set on the ml_kem_768_ref
- * target in liboqs src/kem/ml_kem/CMakeLists.txt.
+ * Selected via MLK_CONFIG_FIPS202X4_CUSTOM_HEADER, set on the ml_kem_512_ref,
+ * ml_kem_768_ref and ml_kem_1024_ref targets in liboqs
+ * src/kem/ml_kem/CMakeLists.txt when OQS_ESP32_BUILD is on.
  */
 #ifndef ESP_LIBOQS_MLK_FIPS202X4_GLUE_H
 #define ESP_LIBOQS_MLK_FIPS202X4_GLUE_H

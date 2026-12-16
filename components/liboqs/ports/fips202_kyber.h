@@ -9,7 +9,7 @@
  *
  * SPDX-License-Identifier: (CC0-1.0 OR Apache-2.0) AND MIT
  *
- * SPDX-FileContributor: 2025-2026 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileContributor: 2026 Espressif Systems (Shanghai) CO LTD
  *
  * Taken from the Kyber reference implementation, ref/fips202.h:
  * https://github.com/pq-crystals/kyber/blob/4768bd37c02f9c40a46cb49d4d1f4d5e612bb882/ref/fips202.h
@@ -20,7 +20,7 @@
  * changes to the implementation.
  *
  * This standalone Keccak replaces the liboqs common SHA3/XKCP layer for
- * ML-KEM-768 and ML-DSA-65. It reaches those algorithms through liboqs's own
+ * ML-KEM-512/768/1024 and ML-DSA-44/65/87. It reaches those algorithms through liboqs's own
  * custom FIPS-202 header hook (MLK_CONFIG_FIPS202_CUSTOM_HEADER /
  * MLD_CONFIG_FIPS202_CUSTOM_HEADER), which the liboqs CMakeLists point at the
  * esp_ml{k,d}_fips202*_glue.h headers next to this file.

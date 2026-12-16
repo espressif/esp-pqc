@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
 # SPDX-License-Identifier: Apache-2.0
 
 menu "liboqs"
@@ -29,6 +29,18 @@ menu "liboqs"
                 by NIST in FIPS 203. Recommended for most applications.
 
                 Variants: ML-KEM-512, ML-KEM-768, ML-KEM-1024
+
+        if LIBOQS_ENABLE_KEM_ML_KEM
+            config LIBOQS_KEM_ML_KEM_512
+                bool "ML-KEM-512"
+                default y
+            config LIBOQS_KEM_ML_KEM_768
+                bool "ML-KEM-768"
+                default y
+            config LIBOQS_KEM_ML_KEM_1024
+                bool "ML-KEM-1024"
+                default y
+        endif
 
         config LIBOQS_ENABLE_KEM_BIKE
             bool "Enable BIKE KEM"
@@ -88,6 +100,18 @@ menu "liboqs"
                 in FIPS 204. Recommended for most applications.
 
                 Variants: ML-DSA-44, ML-DSA-65, ML-DSA-87
+
+        if LIBOQS_ENABLE_SIG_ML_DSA
+            config LIBOQS_SIG_ML_DSA_44
+                bool "ML-DSA-44"
+                default y
+            config LIBOQS_SIG_ML_DSA_65
+                bool "ML-DSA-65"
+                default y
+            config LIBOQS_SIG_ML_DSA_87
+                bool "ML-DSA-87"
+                default y
+        endif
 
         config LIBOQS_ENABLE_SIG_FALCON
             bool "Enable FALCON"
@@ -221,16 +245,18 @@ menu "liboqs"
                 secure. This is the recommended option for production use.
 
         config LIBOQS_MLD_HEAP_TEMPORARIES
-            bool "ML-DSA-65: allocate large temporaries on the heap"
+            bool "ML-DSA: allocate large temporaries on the heap"
             default y
             depends on LIBOQS_ENABLE_SIG_ML_DSA
             help
                 Allocate mldsa-native's large per-call temporaries (expanded
                 matrix, polynomial vectors — ~56 KB peak during sign/verify)
-                with malloc/free instead of on the caller's stack
-                (MLD_CONFIG_CUSTOM_ALLOC_FREE + MLD_CONFIG_REDUCE_RAM).
+                with malloc/free instead of on the caller's stack. liboqs gets
+                the allocator from ports/esp_pqc_custom_alloc_hook.h through its
+                OQS_MLDSA_ALLOC_HEADER hook, and OQS_MEMOPT_BUILD turns on
+                MLD_CONFIG_REDUCE_RAM.
 
-                With this enabled, ML-DSA-65 sign/verify run in tasks with
+                With this enabled, ML-DSA-44, 65 and 87 sign/verify run in tasks with
                 ~16 KB stacks instead of requiring 80-100 KB. The allocations
                 are transient (freed and zeroized before returning); on
                 allocation failure the operation returns an error instead of
@@ -239,44 +265,21 @@ menu "liboqs"
                 Disable to reproduce the upstream stack-only behavior, e.g.
                 for benchmark comparisons.
 
-        config LIBOQS_MLD_VERIFY_ONLY
-            bool "ML-DSA-65: verify-only build (compile out keygen/sign)"
-            default n
-            depends on LIBOQS_ENABLE_SIG_ML_DSA
-            help
-                Compile out ML-DSA-65 key generation and signing, keeping only
-                signature verification (defines LIBOQS_MLD_VERIFY_ONLY for the
-                liboqs build). Intended for the PQC secure-boot bootloader, which
-                only verifies images. Reduces code size; the keygen/sign entry
-                points return OQS_ERROR. Leave off for general use.
-
-        config LIBOQS_MLD_EXTERNAL_ALLOC
-            bool "ML-DSA-65: consumer-provided allocator for large temporaries"
-            default n
-            depends on LIBOQS_ENABLE_SIG_ML_DSA
-            help
-                Defines LIBOQS_MLD_EXTERNAL_ALLOC for the liboqs build so that
-                config_c.h does NOT define its own malloc-based
-                MLD_CONFIG_CUSTOM_ALLOC_FREE / MLD_CUSTOM_ALLOC / MLD_CUSTOM_FREE.
-                The consumer must then supply those itself (e.g. via a -include
-                header that routes the ML-DSA-65 large temporaries through a
-                custom pool). Used by the PQC secure-boot bootloader to route
-                allocations through its TLSF pool. Leave off for general use
-                (the default malloc/free path).
-
         config LIBOQS_MLK_HEAP_TEMPORARIES
-            bool "ML-KEM-768: allocate large temporaries on the heap"
+            bool "ML-KEM: allocate large temporaries on the heap"
             default y
             depends on LIBOQS_ENABLE_KEM_ML_KEM
             help
                 Allocate mlkem-native's large per-call temporaries (expanded
                 matrix, polynomial vectors — ~10-13 KB peak in keygen/encaps/
                 decaps) with malloc/free instead of on the caller's stack.
+                liboqs gets the allocator from ports/esp_pqc_custom_alloc_hook.h through
+                its OQS_MLKEM_ALLOC_HEADER hook.
 
-                With this enabled, ML-KEM-768 runs in small task stacks; the
-                allocations are transient (zeroized before free) and an
-                allocation failure returns an error instead of overflowing
-                the stack. ML-KEM-512/1024 are unaffected (upstream sources).
+                With this enabled, ML-KEM-512, 768 and 1024 run in small task
+                stacks; the allocations are transient (zeroized before free)
+                and an allocation failure returns an error instead of
+                overflowing the stack.
 
                 Disable to reproduce the upstream stack-only behavior, e.g.
                 for benchmark comparisons.
@@ -286,7 +289,7 @@ menu "liboqs"
             default n
             help
                 Compile in the optional benchmark instrumentation carried by the
-                ML-DSA-65 sources: Keccak-f[1600] permutation counters in
+                ML-DSA sources: Keccak-f[1600] permutation counters in
                 fips202_kyber.c (defines LIBOQS_DEBUG_INSTRUMENTATION for the
                 liboqs build). Adds measurable per-operation overhead. Off by
                 default; enable only for performance analysis, not production.

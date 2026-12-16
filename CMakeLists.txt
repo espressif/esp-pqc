@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
 # SPDX-License-Identifier: Apache-2.0
 #
 # esp-pqc is the PQC component: it builds liboqs directly from components/liboqs (submodule + ESP-IDF ports) so consumers only need "REQUIRES esp-pqc", and ships the hybrid-PQC mbedTLS override via its manifest (CONFIG_MBEDTLS_USE_BUNDLED_PQC picks bundled vs default).
@@ -14,7 +14,8 @@ set(LIBOQS_DIR "${CMAKE_CURRENT_LIST_DIR}/components/liboqs")
 # With CONFIG_LIBOQS_ENABLED=n the component registers empty so projects can keep esp-pqc in REQUIRES while building a liboqs-free configuration.
 if(CONFIG_LIBOQS_ENABLED)
     set(ESP_LIBOQS_SRCS "${LIBOQS_DIR}/ports/esp_rand_adapter.c"
-                        "${LIBOQS_DIR}/ports/esp_liboqs_init.c")
+                        "${LIBOQS_DIR}/ports/esp_liboqs_init.c"
+                        "${LIBOQS_DIR}/ports/esp_pqc_custom_alloc.c")
 else()
     set(ESP_LIBOQS_SRCS "")
 endif()
@@ -28,6 +29,9 @@ idf_component_register(
 
 if(CONFIG_LIBOQS_ENABLED)
     target_link_libraries(${COMPONENT_LIB} PRIVATE "-u esp_liboqs_init_include_impl")
+    # liboqs references the allocator only from its own archive, which links
+    # after this component, so pull in the weak heap defaults explicitly.
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u esp_pqc_custom_alloc" "-u esp_pqc_custom_free")
 endif()
 
 # Only build liboqs if enabled in Kconfig
@@ -38,19 +42,6 @@ if(CONFIG_LIBOQS_ENABLED)
     # ESP-IDF liboqs config + Kconfig algorithm selection (no _OQS_OPT_FORCE -> "set if not already cached").
     include("${LIBOQS_DIR}/cmake/oqs_kconfig_options.cmake")
 
-    # ML-DSA/ML-KEM heap-backed temporaries: forward Kconfig choices via cache as a DEFINED OFF (an unset bool is undefined, which the liboqs if(DEFINED ... AND NOT ...) checks would miss).
-    if(DEFINED CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES AND NOT CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES)
-        set(CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES OFF CACHE BOOL "From Kconfig" FORCE)
-    else()
-        set(CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES ON CACHE BOOL "From Kconfig" FORCE)
-    endif()
-
-    if(DEFINED CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES AND NOT CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES)
-        set(CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES OFF CACHE BOOL "From Kconfig" FORCE)
-    else()
-        set(CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES ON CACHE BOOL "From Kconfig" FORCE)
-    endif()
-
     # Override install() and export() commands to prevent liboqs from trying to install
     macro(install)
     endmacro()
@@ -59,8 +50,8 @@ if(CONFIG_LIBOQS_ENABLED)
     endmacro()
 
     # Make ESP32 headers available to all liboqs sub-targets. The ports dir carries
-    # fips202_kyber.h and the FIPS-202 glue headers that the ML-KEM-768 / ML-DSA-65
-    # custom-header hooks resolve by name; it stays out of the component's public
+    # fips202_kyber.h, the FIPS-202 glue headers and esp_pqc_custom_alloc_hook.h,
+    # which the liboqs hooks resolve by name; it stays out of the component's public
     # INCLUDE_DIRS so applications do not inherit those generic Keccak names.
     include_directories("${LIBOQS_DIR}/include" "${LIBOQS_DIR}/ports")
 
