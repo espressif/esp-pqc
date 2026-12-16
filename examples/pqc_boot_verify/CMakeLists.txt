@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
 # SPDX-License-Identifier: Apache-2.0
 # The following five lines of boilerplate have to be in your project's
 # CMakeLists in this exact order for cmake to work correctly
@@ -13,10 +13,6 @@ idf_build_set_property(EXTRA_CMAKE_ARGS "-DPROJECT_SOURCE_DIR=${PQC_REPO_ROOT}" 
 
 get_filename_component(ESP_PQC_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 idf_build_set_property(BOOTLOADER_EXTRA_COMPONENT_DIRS "${ESP_PQC_ROOT}" APPEND)
-
-idf_build_set_property(EXTRA_CMAKE_ARGS
-    "-DPQC_BOOTLOADER_SUPPORT_INCLUDE=${PQC_REPO_ROOT}/bootloader_components/esp_image_verify/include"
-    APPEND)
 
 project(pqc_boot_verify)
 

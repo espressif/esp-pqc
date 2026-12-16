@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+/* SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
  * SPDX-License-Identifier: Apache-2.0
  *
  * Bootloader ML-DSA-65 verification: TLSF-backed liboqs, optional temp-region
@@ -21,6 +21,7 @@
 
 #include "tlsf.h"
 #include <oqs/oqs.h>
+#include "esp_liboqs.h"
 
 /* C3/C5/C6: cycle count via rv_utils (PCCR); other RISC-V: rdcycle. */
 #if defined(CONFIG_IDF_TARGET_ESP32C3) ||                                      \
@@ -77,28 +78,22 @@ static const char *TAG = "PQC";
 #define PQC_TEMP_REGION_START (PQC_SRAM_BOUNDARY - PQC_TEMP_REGION_SIZE)
 #define PQC_STACK_START (PQC_TEMP_REGION_START + TLSF_POOL_SIZE)
 #define PQC_STACK_END (PQC_STACK_START + PQC_STACK_SIZE)
-#else
-#define TLSF_POOL_SIZE (8u * 1024u)
 #endif
 
 #define PQC_STACK_FILL_PATTERN 0x5A5AA5A5u
 #define PQC_PROFILE_CPU_MHZ 80u
 #define PQC_HASH_CHUNK_SIZE (64u * 1024u)
 
-#if !defined(CONFIG_PQC_MEM_TLSF)
-static uint8_t s_tlsf_pool[TLSF_POOL_SIZE] __attribute__((aligned(4)));
-#endif
+#if defined(CONFIG_PQC_MEM_TLSF)
+/* TLSF pool for the ML-DSA temporaries. The stack-only mode allocates
+ * nothing, because the verify call creates no OQS_SIG object. */
 static tlsf_t s_tlsf_heap = NULL;
 
 static esp_err_t tlsf_ensure_init(void) {
   if (s_tlsf_heap != NULL) {
     return ESP_OK;
   }
-#if defined(CONFIG_PQC_MEM_TLSF)
   void *pool = (void *)PQC_TEMP_REGION_START;
-#else
-  void *pool = s_tlsf_pool;
-#endif
   s_tlsf_heap = tlsf_create_with_pool(pool, TLSF_POOL_SIZE, TLSF_POOL_SIZE);
   if (s_tlsf_heap == NULL) {
     ESP_EARLY_LOGE(TAG, "TLSF pool init failed");
@@ -111,39 +106,10 @@ static esp_err_t tlsf_ensure_init(void) {
   return ESP_OK;
 }
 
-void *oqs_platform_malloc(size_t size) {
-  void *p = tlsf_malloc(s_tlsf_heap, size);
-#ifdef CONFIG_PQC_DEBUG_VERBOSE
-  ESP_EARLY_LOGI(TAG, "oqs_malloc(%u) = %p", (unsigned)size, p);
-#endif
-  return p;
-}
-
-void *oqs_platform_calloc(size_t n, size_t size) {
-  void *p = tlsf_malloc(s_tlsf_heap, n * size);
-#ifdef CONFIG_PQC_DEBUG_VERBOSE
-  ESP_EARLY_LOGI(TAG, "oqs_calloc(%u, %u) = %p", (unsigned)n, (unsigned)size,
-                 p);
-#endif
-  if (p) {
-    memset(p, 0, n * size);
-  }
-  return p;
-}
-
-void oqs_platform_free(void *ptr) {
-#ifdef CONFIG_PQC_DEBUG_VERBOSE
-  if (ptr) {
-    ESP_EARLY_LOGI(TAG, "oqs_free(%p)", ptr);
-  }
-#endif
-  if (ptr) {
-    tlsf_free(s_tlsf_heap, ptr);
-  }
-}
-
-#if defined(CONFIG_PQC_MEM_TLSF)
-void *pqc_tlsf_alloc(size_t size) {
+/* esp-pqc's custom allocator (esp_liboqs.h), defined with the TLSF
+ * pool. mldsa-native calls it for its large temporaries through the
+ * MLD_CUSTOM_ALLOC hook. */
+void *esp_pqc_custom_alloc(size_t size) {
   if (s_tlsf_heap == NULL && tlsf_ensure_init() != ESP_OK) {
     return NULL;
   }
@@ -159,11 +125,10 @@ void *pqc_tlsf_alloc(size_t size) {
   return p;
 }
 
-void pqc_tlsf_free(void *ptr, size_t size) {
-  (void)size;
+void esp_pqc_custom_free(void *ptr) {
 #ifdef CONFIG_PQC_DEBUG_VERBOSE
   if (ptr) {
-    ESP_EARLY_LOGI(TAG, "tlsf_free(%p, %u)", ptr, (unsigned)size);
+    ESP_EARLY_LOGI(TAG, "tlsf_free(%p)", ptr);
   }
 #endif
   if (ptr) {
@@ -183,7 +148,6 @@ extern uint8_t _pqc_stack_end[];
 #define s_pqc_stack_end _pqc_stack_end
 #endif
 
-static OQS_SIG *s_sig_obj = NULL;
 static uint8_t s_digest[PQC_IMAGE_DIGEST_LEN];
 static const pqc_sig_block_t *s_block = NULL;
 
@@ -289,11 +253,6 @@ static esp_err_t validate_pqc_block(const pqc_sig_block_t *block) {
 }
 
 static int pqc_verify_on_stack(void) {
-  if (s_sig_obj == NULL || s_sig_obj->verify == NULL) {
-    ESP_EARLY_LOGE(TAG, "OQS_SIG object not initialised");
-    return (int)OQS_ERROR;
-  }
-
   if (memcmp(s_block->image_digest, s_digest, PQC_IMAGE_DIGEST_LEN) != 0) {
     ESP_EARLY_LOGE(TAG, "Image digest mismatch (PQC block vs recomputed)");
     return (int)OQS_ERROR;
@@ -305,49 +264,27 @@ static int pqc_verify_on_stack(void) {
     return (int)OQS_ERROR;
   }
 
-  int ret = (int)s_sig_obj->verify(s_digest, PQC_IMAGE_DIGEST_LEN,
-                                   s_block->signature, s_block->signature_len,
-                                   pqc_public_key);
-  return ret;
+  /* Calls OQS_SIG_ml_dsa_65_verify() directly: no OQS_SIG object, so no
+   * allocation outside the ML-DSA temporaries (TLSF through the hook). */
+  esp_err_t err = esp_liboqs_mldsa_verify(
+      ESP_LIBOQS_MLDSA_65, s_digest, PQC_IMAGE_DIGEST_LEN, s_block->signature,
+      s_block->signature_len, pqc_public_key);
+  return (err == ESP_OK) ? (int)OQS_SUCCESS : (int)OQS_ERROR;
 }
 
 esp_err_t pqc_bootloader_verify(uint32_t pqc_block_flash_addr,
                                 uint32_t image_start_addr) {
   esp_err_t err;
 
+#if defined(CONFIG_PQC_MEM_TLSF)
   if (tlsf_ensure_init() != ESP_OK) {
     return ESP_ERR_IMAGE_INVALID;
   }
 #ifdef CONFIG_PQC_DEBUG_VERBOSE
-#if defined(CONFIG_PQC_MEM_TLSF)
   ESP_EARLY_LOGI(TAG, "TLSF heap init OK, pool=0x%08X heap=%p",
                  (unsigned)PQC_TEMP_REGION_START, s_tlsf_heap);
-#else
-  ESP_EARLY_LOGI(TAG, "TLSF heap init OK, pool=%p heap=%p", s_tlsf_pool,
-                 s_tlsf_heap);
 #endif
 #endif
-
-  if (s_sig_obj == NULL) {
-    s_sig_obj = OQS_SIG_ml_dsa_65_new();
-    if (s_sig_obj == NULL) {
-      ESP_EARLY_LOGE(TAG, "Failed to allocate OQS_SIG object");
-      return ESP_ERR_IMAGE_INVALID;
-    }
-
-    uintptr_t sig_addr = (uintptr_t)s_sig_obj;
-#if defined(CONFIG_PQC_MEM_TLSF)
-    uintptr_t pool_start = (uintptr_t)PQC_TEMP_REGION_START;
-#else
-    uintptr_t pool_start = (uintptr_t)s_tlsf_pool;
-#endif
-    uintptr_t pool_end = pool_start + TLSF_POOL_SIZE;
-    if (sig_addr < pool_start || sig_addr >= pool_end) {
-      ESP_EARLY_LOGE(TAG, "TLSF alloc FAILED: OQS_SIG outside pool — "
-                          "oqs_platform_malloc override not active!");
-      return ESP_ERR_IMAGE_INVALID;
-    }
-  }
 
   uint32_t hash_len = pqc_block_flash_addr - image_start_addr;
 #ifdef CONFIG_PQC_DEBUG_VERBOSE
@@ -436,7 +373,6 @@ esp_err_t pqc_bootloader_verify(uint32_t pqc_block_flash_addr,
 #if defined(CONFIG_PQC_MEM_TLSF)
   tlsf_destroy(s_tlsf_heap);
   s_tlsf_heap = NULL;
-  s_sig_obj = NULL;
   pqc_zero_temp_region();
 #endif
 

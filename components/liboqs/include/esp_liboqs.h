@@ -9,6 +9,7 @@
 #include "esp_err.h"
 #include <stdint.h>
 #include <stddef.h>
+#include <oqs/oqs.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -59,6 +60,82 @@ void *esp_pqc_custom_alloc(size_t size);
 
 /** Same contract as free(). Must accept NULL. */
 void esp_pqc_custom_free(void *ptr);
+
+/*
+ * ML-DSA signature verification without an OQS_SIG object.
+ *
+ * The wrapper calls the liboqs verify function of the selected level
+ * directly. It creates no OQS_SIG object, so it needs no allocation outside
+ * the ML-DSA temporaries, which go through the allocator hook
+ * (OQS_MLDSA_ALLOC_HEADER). This also suits a caller without a general heap,
+ * such as the second-stage bootloader.
+ *
+ * Nothing references key generation or signing through this call, so the
+ * linker drops that code from a verify-only image.
+ *
+ * The function is header-only, so it adds no source file to a project. A
+ * level that liboqs does not build (Kconfig LIBOQS_SIG_ML_DSA_44/65/87)
+ * returns ESP_ERR_NOT_SUPPORTED.
+ */
+
+/** ML-DSA parameter set. The value is the FIPS 204 level number. */
+typedef enum {
+    ESP_LIBOQS_MLDSA_44 = 44,
+    ESP_LIBOQS_MLDSA_65 = 65,
+    ESP_LIBOQS_MLDSA_87 = 87,
+} esp_liboqs_mldsa_level_t;
+
+/**
+ * @brief Check a pure ML-DSA signature with an empty context string.
+ *
+ * Same result as OQS_SIG_verify() on an OQS_SIG object of that level.
+ *
+ * @param level      ML-DSA level (44, 65 or 87)
+ * @param msg        Signed message
+ * @param msg_len    Length of msg in bytes
+ * @param sig        Signature
+ * @param sig_len    Length of sig in bytes
+ * @param public_key Public key of the level's size
+ *
+ * @return
+ *     - ESP_OK: the signature is valid
+ *     - ESP_ERR_INVALID_ARG: a pointer is NULL
+ *     - ESP_ERR_INVALID_STATE: the signature is not valid
+ *     - ESP_ERR_NOT_SUPPORTED: liboqs does not build this level
+ */
+static inline esp_err_t esp_liboqs_mldsa_verify(esp_liboqs_mldsa_level_t level,
+                                                const uint8_t *msg, size_t msg_len,
+                                                const uint8_t *sig, size_t sig_len,
+                                                const uint8_t *public_key)
+{
+    OQS_STATUS st;
+
+    if (msg == NULL || sig == NULL || public_key == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    switch (level) {
+#if defined(OQS_ENABLE_SIG_ml_dsa_44)
+    case ESP_LIBOQS_MLDSA_44:
+        st = OQS_SIG_ml_dsa_44_verify(msg, msg_len, sig, sig_len, public_key);
+        break;
+#endif
+#if defined(OQS_ENABLE_SIG_ml_dsa_65)
+    case ESP_LIBOQS_MLDSA_65:
+        st = OQS_SIG_ml_dsa_65_verify(msg, msg_len, sig, sig_len, public_key);
+        break;
+#endif
+#if defined(OQS_ENABLE_SIG_ml_dsa_87)
+    case ESP_LIBOQS_MLDSA_87:
+        st = OQS_SIG_ml_dsa_87_verify(msg, msg_len, sig, sig_len, public_key);
+        break;
+#endif
+    default:
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    return (st == OQS_SUCCESS) ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
 
 #ifdef __cplusplus
 }
