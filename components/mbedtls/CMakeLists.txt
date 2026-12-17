@@ -11,7 +11,8 @@ if(_idf_mbedtls_dir)
     get_filename_component(_ovr_dir "${_idf_mbedtls_dir}" ABSOLUTE)
 endif()
 if(NOT _idf_mbedtls_dir OR _ovr_dir STREQUAL _this_dir)
-    set(_idf_mbedtls_dir "$ENV{IDF_PATH}/components/mbedtls")
+    idf_build_get_property(_idf_root IDF_PATH)
+    set(_idf_mbedtls_dir "${_idf_root}/components/mbedtls")
 endif()
 
 # ── Which mbedTLS source tree does this override compile? ─────────────────
