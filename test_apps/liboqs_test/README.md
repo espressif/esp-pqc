@@ -13,6 +13,8 @@ liboqs submodule to confirm nothing is broken.
 | `test_liboqs_sig.c` | `[liboqs][sig]` | ML-DSA-65 sign/verify round-trip; 20× heap-stability loop; tampered signature / tampered message / wrong public key all fail verify |
 | `test_liboqs_rng.c` | `[liboqs][rng]` | `esp_liboqs_randombytes` fills + draws differ; `OQS_randombytes` is wired to the HW source |
 | `test_liboqs_mem.c` | `[liboqs][mem]` | ML-KEM/ML-DSA transient heap scratch is fully freed (no leak); ML-DSA-65 sign+verify completes in a 12 KB task with heap-backed temporaries |
+| `test_liboqs_levels.c` | `[liboqs][levels]` | ML-DSA-44 and ML-DSA-87 sign/verify and reject tampered signatures; ML-KEM-512 and ML-KEM-1024 round-trip and reject tampered ciphertexts; `esp_liboqs_mldsa_verify()` agrees with `OQS_SIG_ml_dsa_XX_verify()` and rejects bad arguments. All tests use the direct per-level functions, without an `OQS_SIG` or `OQS_KEM` object. Also tests ML-DSA-87 sign+verify in a 16 KB task with heap-backed temporaries (heap configuration only). |
+| `test_liboqs_alloc_hook.c` | `[liboqs][mem][alloc_hook]` | Replaces `esp_pqc_custom_alloc()` and `esp_pqc_custom_free()` with counting versions and checks that the ML-DSA-65 and ML-KEM-768 temporaries go through them, with every allocation freed (heap configuration only). |
 
 Every test runs under a per-test heap guard (`setUp`/`tearDown` in `app_main.c`)
 that fails on heap corruption and warns on leaks — so the heap-backed
