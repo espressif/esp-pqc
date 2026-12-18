@@ -96,6 +96,20 @@ idf.py -p PORT flash monitor
 
 (To exit the serial monitor, type ``Ctrl-]``.)
 
+### Run in the Emulator
+
+You can run this example without hardware in [esp-emu](https://github.com/espressif/esp-emulator), Espressif's emulator, which supports several targets. For installation instructions, see the [esp-emulator repository](https://github.com/espressif/esp-emulator#install).
+
+Build the project, merge the binaries into one flash image, and start the emulator. Replace `esp32c3` with your target:
+
+```bash
+idf.py build
+idf.py merge-bin
+esp-emu --chip esp32c3 --firmware build/merged-binary.bin
+```
+
+Press `Ctrl-C` to stop the emulator. The `idf.py esp-emu` command exists only in the latest ESP-IDF, so this section calls `esp-emu` directly. These steps work with every ESP-IDF version that this example supports.
+
 ### Start the Server
 
 Run the mode that matches the profile you built, for example:
