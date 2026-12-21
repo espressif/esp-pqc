@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
 # SPDX-License-Identifier: Apache-2.0
 # esp-pqc's PQC-modified image verifier. Overrides the default ESP-IDF esp_image_verify where that component exists, and is an extra bootloader component where it does not.
 
@@ -74,7 +74,7 @@ if(CONFIG_PQC_SECURE_BOOT_ENABLED)
         $<TARGET_PROPERTY:${liboqs_lib},INTERFACE_INCLUDE_DIRECTORIES>)
 
     target_link_options(${COMPONENT_LIB} INTERFACE
-        "LINKER:--undefined=OQS_SIG_ml_dsa_65_new")
+        "LINKER:--undefined=OQS_SIG_ml_dsa_65_verify")
 
     target_sources(${COMPONENT_LIB} PRIVATE
         "${IDF_PATH}/components/heap/tlsf/tlsf.c")

@@ -8,27 +8,12 @@ This README is the reference for what the fork provides and for every `CONFIG_LI
 
 * The standard liboqs API. Firmware calls `OQS_KEM_*` for key exchange and `OQS_SIG_*` for signatures, so code written against upstream liboqs works unchanged.
 * Algorithm families selectable from menuconfig instead of by editing CMake: ML-KEM and ML-DSA are on by default, and SLH-DSA, FALCON, MAYO, CROSS, SNOVA, UOV, BIKE, FrodoKEM, NTRU Prime, Classic McEliece, HQC and Kyber (Round 3) can be enabled.
-* ML-DSA-65 and ML-KEM-768 tuned for these chips, through a compact 32-bit Keccak layer in `ports/fips202_kyber.c` that is always on for those two, and through heap-backed temporaries by default. Both stay standard, so keys, ciphertexts and signatures interoperate with any other implementation. The other algorithms are available but not tuned, and cost more flash and stack.
+* ML-DSA-44, ML-DSA-65 and ML-DSA-87, and ML-KEM-512, ML-KEM-768 and ML-KEM-1024 are tuned for these chips through a compact 32-bit Keccak layer in `ports/fips202_kyber.c`, which is always enabled for them, and heap-backed temporaries by default. They remain standard, so keys, ciphertexts and signatures interoperate with other implementations. The other algorithms are available but not tuned, and use more flash and stack.
 * The SoC hardware RNG wired in as the liboqs random source, optionally registered before `app_main()`.
 
-Sizes of keys, ciphertexts and signatures are not fixed by this fork. Query them at run time with `OQS_KEM_length_*` or `OQS_SIG_length_*` after `OQS_KEM_new()` or `OQS_SIG_new()`, or see the [liboqs documentation](https://github.com/open-quantum-safe/liboqs) for the variant you enable.
+Call the per-algorithm functions directly, for example, `OQS_KEM_ml_kem_768_encaps()` or `OQS_SIG_ml_dsa_65_verify()`. The sizes of keys, ciphertexts and signatures are compile-time constants, such as `OQS_KEM_ml_kem_768_length_public_key`. Please do not use `OQS_KEM_new()` or `OQS_SIG_new()` on ESP targets. The object they allocate holds pointers to every operation of the algorithm, so key generation and signing remain in the image even when the firmware only verifies.
 
-Typical usage:
-
-```c
-#include <oqs/oqs.h>
-
-void example(void)
-{
-    OQS_KEM *kem = OQS_KEM_new("ML-KEM-768");
-    /* OQS_KEM_keypair, OQS_KEM_encaps, OQS_KEM_decaps, ... */
-    OQS_KEM_free(kem);
-
-    OQS_SIG *sig = OQS_SIG_new("ML-DSA-65");
-    /* OQS_SIG_keypair, OQS_SIG_sign, OQS_SIG_verify, ... */
-    OQS_SIG_free(sig);
-}
-```
+To check an ML-DSA signature, call `esp_liboqs_mldsa_verify()` from `include/esp_liboqs.h`. It selects the level at run time and calls the corresponding `OQS_SIG_ml_dsa_XX_verify()` function.
 
 For working code, see the [kem_basic](../../examples/kem_basic/) and [signature_basic](../../examples/signature_basic/) examples.
 
@@ -51,10 +36,12 @@ Everything is under **Component config > Post-Quantum Cryptography (esp-pqc) > l
 | Option | Default | Purpose |
 |--------|---------|---------|
 | `CONFIG_LIBOQS_AUTO_INIT_RNG` | y | Register the hardware RNG (`esp_fill_random`) as the liboqs random source before `app_main()`. With it off, call `esp_liboqs_rng_init()` yourself. |
-| `CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES` | y | Put ML-DSA-65 per-call temporaries on the heap instead of the caller's stack. They are zeroized before being freed, and an allocation failure returns an error. With it off, the same data goes on the stack and a task needs 80 to 100 KB. |
-| `CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES` | y | The same for ML-KEM-768 temporaries. ML-KEM-512 and ML-KEM-1024 are unaffected. |
-| `CONFIG_LIBOQS_MLD_VERIFY_ONLY` | n | Build only ML-DSA-65 verification, so key generation and signing return `OQS_ERROR`. Used by the bootloader in [pqc_boot_verify](../../examples/pqc_boot_verify/). |
-| `CONFIG_LIBOQS_MLD_EXTERNAL_ALLOC` | n | Let the consumer provide the allocator for ML-DSA-65 large temporaries instead of using malloc and free, as the bootloader does with its own pool. |
+| `CONFIG_LIBOQS_SIG_ML_DSA_44`, `_65`, `_87` | y | Build each ML-DSA level. |
+| `CONFIG_LIBOQS_KEM_ML_KEM_512`, `_768`, `_1024` | y | Build each ML-KEM level. |
+| Verify-only use | | No option is needed. Call `esp_liboqs_mldsa_verify()` from `esp_liboqs.h`, or call `OQS_SIG_ml_dsa_XX_verify()` directly, and the linker drops key generation and signing. The bootloader in [pqc_boot_verify](../../examples/pqc_boot_verify/) does this and routes the ML-DSA temporaries to its own TLSF pool by defining `esp_pqc_custom_alloc()` and `esp_pqc_custom_free()`. |
+| Custom allocator | | The large ML-DSA and ML-KEM temporaries (when `CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES` or `CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES` is enabled) go through `esp_pqc_custom_alloc()` and `esp_pqc_custom_free()` (`include/esp_liboqs.h`). The defaults use the ESP-IDF heap and are weak. Define both functions in your project to use another pool. Put them in a source file that the link always includes, such as the file with `app_main()`, or in a component registered with `WHOLE_ARCHIVE`. Otherwise, the linker keeps the defaults and reports no error. The direct functions make no other heap allocation. |
+| `CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES` | y | Put ML-DSA per-call temporaries on the heap instead of the caller's stack. liboqs gets the allocator from `esp_pqc_custom_alloc()` and `esp_pqc_custom_free()` (`include/esp_liboqs.h`) through its `OQS_MLDSA_ALLOC_HEADER` hook. The temporaries are zeroized before being freed, and an allocation failure returns an error. With this option off, the same data goes on the stack and a task needs 80 to 100 KB. |
+| `CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES` | y | The same applies to ML-KEM temporaries, through the same `esp_pqc_custom_alloc()` and `esp_pqc_custom_free()` functions and the `OQS_MLKEM_ALLOC_HEADER` hook. |
 | `CONFIG_LIBOQS_MINIMAL_COMMON` | n | Leave the common SHA3, SHA2 and fips202 layer out to save flash. Safe when you use only ML-DSA and ML-KEM, which use the Keccak layer from `ports/` instead. Do not enable it alongside FALCON, SLH-DSA or other algorithms that need the common hash layer. |
 | `CONFIG_LIBOQS_DEBUG_INSTRUMENTATION` | n | Compile in per-phase timers and Keccak counters. Adds overhead, for analysis only. |
 | `CONFIG_LIBOQS_VERBOSE_LOGGING` | n | Detailed operation logging, at the cost of code size. |

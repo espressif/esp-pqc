@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+ * SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -9,8 +9,9 @@
  * fips202. This avoids pulling in the full liboqs SHA3/fips202 common layer
  * on ESP32.
  *
- * Selected via MLD_CONFIG_FIPS202_CUSTOM_HEADER, set on the ml_dsa_65_ref
- * target in liboqs src/sig/ml_dsa/CMakeLists.txt. It replaces the upstream
+ * Selected via MLD_CONFIG_FIPS202_CUSTOM_HEADER, set on the ml_dsa_44_ref,
+ * ml_dsa_65_ref and ml_dsa_87_ref targets in liboqs
+ * src/sig/ml_dsa/CMakeLists.txt when OQS_ESP32_BUILD is on. It replaces the upstream
  * integration/liboqs/fips202_glue.h, which maps to the OQS common SHA3.
  *
  * Only the single-stream API is provided, so the build must also define

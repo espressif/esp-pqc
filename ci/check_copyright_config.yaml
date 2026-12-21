@@ -44,3 +44,38 @@ esp_idf_derived_bootloader:
     - Apache-2.0
     - MIT
   license_for_new_files: Apache-2.0
+
+# Files added or changed in 2026 carry only that year, not the 2025-2026 range of the older files.
+new_in_2026:
+  include:
+    - 'CMakeLists.txt'
+    - 'components/liboqs/Kconfig'
+    - 'components/liboqs/cmake/bootloader_liboqs.cmake'
+    - 'components/liboqs/cmake/oqs_kconfig_options.cmake'
+    - 'components/liboqs/include/esp_liboqs.h'
+    - 'components/liboqs/ports/esp_mld_fips202_glue.h'
+    - 'components/liboqs/ports/esp_mlk_fips202_glue.h'
+    - 'components/liboqs/ports/esp_mlk_fips202x4_glue.h'
+    - 'components/liboqs/ports/fips202_kyber.h'
+    - 'components/liboqs/ports/esp_pqc_custom_alloc.c'
+    - 'components/liboqs/ports/esp_pqc_custom_alloc_hook.h'
+    - 'examples/pqc_boot_verify/CMakeLists.txt'
+    - 'examples/pqc_boot_verify/bootloader_components/esp_image_verify/CMakeLists.txt'
+    - 'examples/pqc_boot_verify/bootloader_components/esp_image_verify/src/pqc_bootloader_verify.c'
+    - 'test_apps/liboqs_test/main/CMakeLists.txt'
+    - 'test_apps/liboqs_test/main/test_liboqs_levels.c'
+    - 'test_apps/liboqs_test/main/test_liboqs_alloc_hook.c'
+  # The upstream-derived ports files keep their upstream licenses (see liboqs_ports_upstream_derived).
+  allowed_licenses:
+    - Apache-2.0
+    - MIT
+    - (CC0-1.0 OR Apache-2.0) AND MIT
+    - Apache-2.0 OR ISC OR MIT
+  license_for_new_files: Apache-2.0
+  new_notice_c: |
+    /*
+     * SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
+     *
+     * SPDX-License-Identifier: {license}
+     */
+  espressif_copyright: '2026 Espressif Systems (Shanghai) CO LTD'

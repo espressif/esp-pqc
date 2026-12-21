@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
 # SPDX-License-Identifier: Apache-2.0
 #
 # Shared ESP-IDF liboqs build configuration: architecture translation, core OQS
@@ -31,8 +31,7 @@ endif()
 
 # Turn on every Espressif-specific change in the liboqs tree. This is the single
 # switch the submodule keys all of its ESP32 overrides off: standalone Keccak
-# from ESP_LIBOQS_PORTS_DIR, heap-backed ML-KEM/ML-DSA temporaries, the
-# verify-only ML-DSA surface, and the weak oqs_platform_* allocator hooks.
+# from ESP_LIBOQS_PORTS_DIR and the minimal common layer.
 # With it OFF (the liboqs default) the submodule builds exactly like upstream
 # and never references this ports directory, so liboqs can be built standalone.
 set(OQS_ESP32_BUILD ON CACHE BOOL "Espressif ESP-IDF port" ${_OQS_OPT_FORCE})
@@ -52,6 +51,13 @@ endif()
 
 # Pointer size (all ESP32 variants are 32-bit)
 set(CMAKE_SIZEOF_VOID_P 4)
+
+# liboqs 0.17.0 declares CMAKE_POSITION_INDEPENDENT_CODE with option(), so it
+# becomes a cache variable that every ESP-IDF component sees from the second
+# configure on. That builds the whole app or bootloader as PIC (larger code,
+# and a .got orphan section that fails the bootloader link). ESP-IDF builds
+# static images, so keep it OFF everywhere.
+set(CMAKE_POSITION_INDEPENDENT_CODE OFF CACHE BOOL "ESP-IDF builds static images" FORCE)
 
 # Core liboqs configuration
 set(OQS_DIST_BUILD OFF CACHE BOOL "")
@@ -76,6 +82,22 @@ set(LD_SUPPORTS_WL_Z_NOEXECSTACK OFF)
 # KEMs
 if(CONFIG_LIBOQS_ENABLE_KEM_ML_KEM)
     set(OQS_ENABLE_KEM_ML_KEM ON CACHE BOOL "From Kconfig" ${_OQS_OPT_FORCE})
+    # Per-level selection. These are always forced, so a Kconfig change
+    # applies in an existing build directory.
+    foreach(_lvl 512 768 1024)
+        if(CONFIG_LIBOQS_KEM_ML_KEM_${_lvl})
+            set(OQS_ENABLE_KEM_ml_kem_${_lvl} ON CACHE BOOL "From Kconfig" FORCE)
+        else()
+            set(OQS_ENABLE_KEM_ml_kem_${_lvl} OFF CACHE BOOL "From Kconfig" FORCE)
+        endif()
+    endforeach()
+    # Large temporaries on the heap: liboqs includes ports/esp_pqc_custom_alloc_hook.h
+    # through its allocator hook. Empty keeps upstream's stack buffers.
+    if(CONFIG_LIBOQS_MLK_HEAP_TEMPORARIES)
+        set(OQS_MLKEM_ALLOC_HEADER "esp_pqc_custom_alloc_hook.h" CACHE STRING "From Kconfig" FORCE)
+    else()
+        set(OQS_MLKEM_ALLOC_HEADER "" CACHE STRING "From Kconfig" FORCE)
+    endif()
 else()
     set(OQS_ENABLE_KEM_ML_KEM OFF CACHE BOOL "From Kconfig" ${_OQS_OPT_FORCE})
 endif()
@@ -125,6 +147,27 @@ endif()
 # Signatures
 if(CONFIG_LIBOQS_ENABLE_SIG_ML_DSA)
     set(OQS_ENABLE_SIG_ML_DSA ON CACHE BOOL "From Kconfig" ${_OQS_OPT_FORCE})
+    # Per-level selection. External-mu variants are not used on ESP targets.
+    # These are always forced, so a Kconfig change applies in an existing
+    # build directory.
+    foreach(_lvl 44 65 87)
+        if(CONFIG_LIBOQS_SIG_ML_DSA_${_lvl})
+            set(OQS_ENABLE_SIG_ml_dsa_${_lvl} ON CACHE BOOL "From Kconfig" FORCE)
+        else()
+            set(OQS_ENABLE_SIG_ml_dsa_${_lvl} OFF CACHE BOOL "From Kconfig" FORCE)
+        endif()
+        set(OQS_ENABLE_SIG_ml_dsa_${_lvl}_extmu OFF CACHE BOOL "Not used on ESP targets" FORCE)
+    endforeach()
+    # Large temporaries on the heap: liboqs includes ports/esp_pqc_custom_alloc_hook.h
+    # through its allocator hook, and OQS_MEMOPT_BUILD adds
+    # MLD_CONFIG_REDUCE_RAM. Empty keeps upstream's stack buffers.
+    if(CONFIG_LIBOQS_MLD_HEAP_TEMPORARIES)
+        set(OQS_MLDSA_ALLOC_HEADER "esp_pqc_custom_alloc_hook.h" CACHE STRING "From Kconfig" FORCE)
+        set(OQS_MEMOPT_BUILD ON CACHE BOOL "From Kconfig" FORCE)
+    else()
+        set(OQS_MLDSA_ALLOC_HEADER "" CACHE STRING "From Kconfig" FORCE)
+        set(OQS_MEMOPT_BUILD OFF CACHE BOOL "From Kconfig" FORCE)
+    endif()
 else()
     set(OQS_ENABLE_SIG_ML_DSA OFF CACHE BOOL "From Kconfig" ${_OQS_OPT_FORCE})
 endif()
@@ -181,17 +224,19 @@ endif()
 # MQOM (new in liboqs 0.16.0) always off: needs the 4-way SHAKE API the embedded SHA3 layer lacks.
 set(OQS_ENABLE_SIG_MQOM OFF CACHE BOOL "Not supported on ESP targets" ${_OQS_OPT_FORCE})
 
+# Families added in liboqs 0.17.0 have no Kconfig option yet and stay off.
+# FAEST, QR-UOV, SDitH and SQIsign need the common SHA3 layer that
+# LIBOQS_MINIMAL_COMMON removes; LMS and XMSS are stateful signatures.
+foreach(_fam FAEST QRUOV SDITH SQISIGN STFL_LMS STFL_XMSS)
+    set(OQS_ENABLE_SIG_${_fam} OFF CACHE BOOL "Not supported on ESP targets" FORCE)
+endforeach()
+
 # Minimal common: exclude SHA3/SHA2/fips202 from common layer
 if(CONFIG_LIBOQS_MINIMAL_COMMON)
     set(OQS_EMBEDDED_MINIMAL_COMMON ON CACHE BOOL "From Kconfig" ${_OQS_OPT_FORCE})
     message(STATUS "liboqs: Minimal common layer (SHA3/fips202 excluded)")
-    # Only ML-KEM-768 and ML-DSA-65 carry the standalone fips202_kyber Keccak.
-    # The other variants still call the common SHA3 layer that this option
-    # removes, so they cannot link and are disabled here.
-    set(OQS_ENABLE_KEM_ml_kem_512 OFF CACHE BOOL "needs common SHA3" ${_OQS_OPT_FORCE})
-    set(OQS_ENABLE_KEM_ml_kem_1024 OFF CACHE BOOL "needs common SHA3" ${_OQS_OPT_FORCE})
-    set(OQS_ENABLE_SIG_ml_dsa_44 OFF CACHE BOOL "needs common SHA3" ${_OQS_OPT_FORCE})
-    set(OQS_ENABLE_SIG_ml_dsa_87 OFF CACHE BOOL "needs common SHA3" ${_OQS_OPT_FORCE})
+    # Every ML-KEM and ML-DSA level uses the standalone fips202_kyber Keccak
+    # from the ports directory, so none of them needs the common SHA3 layer.
 else()
     set(OQS_EMBEDDED_MINIMAL_COMMON OFF CACHE BOOL "From Kconfig" ${_OQS_OPT_FORCE})
 endif()
