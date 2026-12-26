@@ -198,3 +198,5 @@ ALIGN_VECTOR_TABLE = 0x100;
     ASSERT ((__eh_frame_end > __eh_frame), "Error: eh_frame size is null!");
     ASSERT ((__eh_frame_hdr_end > __eh_frame_hdr), "Error: eh_frame_hdr size is null!");
 #endif
+
+#include "pqc_app_region_check.ld.in"

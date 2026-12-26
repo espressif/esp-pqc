@@ -151,3 +151,5 @@ REGION_ALIAS("dram_seg", dram0_0_seg);
 #endif // CONFIG_APP_BUILD_USE_FLASH_SECTIONS
 
 ALIGN_VECTOR_TABLE = 0x100;
+
+#include "pqc_app_region_check.ld.in"

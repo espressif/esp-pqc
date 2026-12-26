@@ -42,6 +42,7 @@ add_custom_command(
         -P "${IDF_PATH}/tools/cmake/linker_script_preprocessor.cmake"
     MAIN_DEPENDENCY "${CUSTOM_MEMORY_LD_IN}"
     DEPENDS "${sdkconfig_header}" "${PQC_LAYOUT_INC}/pqc_mem_layout.h"
+        "${CMAKE_CURRENT_LIST_DIR}/bootloader_components/main/ld/pqc_app_region_check.ld.in"
     COMMENT "PQC: Preprocessing custom memory.ld.in -> memory.ld"
     VERBATIM)
 
