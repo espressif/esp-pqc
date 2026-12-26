@@ -14,6 +14,7 @@
 
 #include "sdkconfig.h"
 #include "ld.common"
+#include "pqc_mem_layout.h"
 #include "ld.hp_mem_defs"
 
 /* PQC: app SRAM ends where the enlarged bootloader's lowest segment (iram_seg)
@@ -23,7 +24,7 @@
 #if !defined(CONFIG_PQC_SECURE_BOOT_ENABLED)
 #define SRAM_SEG_END   0x2f06cfb0   /* stock ESP-IDF ceiling */
 #elif defined(CONFIG_PQC_MEM_TLSF)
-#define SRAM_SEG_END   0x2f0672b0
+#define SRAM_SEG_END   PQC_SRAM_BOUNDARY
 #else
 #define SRAM_SEG_END   0x2f0512b0
 #endif
