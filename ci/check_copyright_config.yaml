@@ -49,6 +49,7 @@ esp_idf_derived_bootloader:
 new_in_2026:
   include:
     - 'CMakeLists.txt'
+    - 'ci/pqc_bad_image.py'
     - 'components/liboqs/Kconfig'
     - 'components/liboqs/cmake/bootloader_liboqs.cmake'
     - 'components/liboqs/cmake/oqs_kconfig_options.cmake'
