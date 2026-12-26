@@ -51,6 +51,10 @@ add_dependencies(__idf_esp_system pqc_memory_ld_preprocess)
 
 target_link_directories(__idf_esp_system BEFORE INTERFACE "${CMAKE_BINARY_DIR}/ld")
 
+# Relink the app when the script changes. ESP-IDF only tracks its own memory.ld.
+idf_build_get_property(project_elf EXECUTABLE)
+set_property(TARGET ${project_elf} APPEND PROPERTY LINK_DEPENDS "${CUSTOM_MEMORY_LD_OUT}")
+
 idf_build_get_property(build_dir BUILD_DIR)
 idf_build_get_property(project_bin PROJECT_BIN)
 
