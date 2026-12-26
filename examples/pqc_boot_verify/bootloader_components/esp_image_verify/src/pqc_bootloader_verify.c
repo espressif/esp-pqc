@@ -89,10 +89,10 @@ static const char *TAG = "PQC";
  * nothing, because the verify call creates no OQS_SIG object. */
 static tlsf_t s_tlsf_heap = NULL;
 
-static esp_err_t tlsf_ensure_init(void) {
-  if (s_tlsf_heap != NULL) {
-    return ESP_OK;
-  }
+/* Always builds a new pool, even if s_tlsf_heap is set. The pool lies in app
+ * SRAM, and the bootloader loads an image there before it checks the signature,
+ * so a pool left by an earlier failed verification may be overwritten. */
+static esp_err_t tlsf_rebuild_pool(void) {
   void *pool = (void *)PQC_TEMP_REGION_START;
   s_tlsf_heap = tlsf_create_with_pool(pool, TLSF_POOL_SIZE, TLSF_POOL_SIZE);
   if (s_tlsf_heap == NULL) {
@@ -110,7 +110,7 @@ static esp_err_t tlsf_ensure_init(void) {
  * pool. mldsa-native calls it for its large temporaries through the
  * MLD_CUSTOM_ALLOC hook. */
 void *esp_pqc_custom_alloc(size_t size) {
-  if (s_tlsf_heap == NULL && tlsf_ensure_init() != ESP_OK) {
+  if (s_tlsf_heap == NULL) {
     return NULL;
   }
   void *p = tlsf_malloc(s_tlsf_heap, size);
@@ -277,7 +277,7 @@ esp_err_t pqc_bootloader_verify(uint32_t pqc_block_flash_addr,
   esp_err_t err;
 
 #if defined(CONFIG_PQC_MEM_TLSF)
-  if (tlsf_ensure_init() != ESP_OK) {
+  if (tlsf_rebuild_pool() != ESP_OK) {
     return ESP_ERR_IMAGE_INVALID;
   }
 #ifdef CONFIG_PQC_DEBUG_VERBOSE
