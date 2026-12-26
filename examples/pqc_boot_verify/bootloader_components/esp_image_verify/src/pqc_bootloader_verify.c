@@ -24,6 +24,12 @@
 #include <oqs/oqs.h>
 #include "esp_liboqs.h"
 
+/* image_len ends before the PQC signature block. Encrypting only image_len bytes
+ * would leave the block in plain text, and later boots would reject the app. */
+#if defined(CONFIG_SECURE_FLASH_ENCRYPT_ONLY_IMAGE_LEN_IN_APP_PART)
+#error "PQC secure boot needs CONFIG_SECURE_FLASH_ENCRYPT_ONLY_IMAGE_LEN_IN_APP_PART disabled"
+#endif
+
 /* C3/C5/C6: cycle count via rv_utils (PCCR); other RISC-V: rdcycle. */
 #if defined(CONFIG_IDF_TARGET_ESP32C3) ||                                      \
     defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6)

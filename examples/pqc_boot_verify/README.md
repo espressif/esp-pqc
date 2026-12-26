@@ -109,6 +109,8 @@ The options are under **Component config > PQC Secure Boot**:
 
 Secure Boot V2 has to be enabled as well, under **Security features**: select Secure Boot V2 and set the path to the signing key from step 1. The bundled `sdkconfig.defaults` already enables Secure Boot V2 and flash encryption in development mode.
 
+With flash encryption, keep `SECURE_FLASH_ENCRYPT_ONLY_IMAGE_LEN_IN_APP_PART` disabled, as `sdkconfig.defaults` does. ESP-IDF enables it by default, but it leaves the PQC signature block unencrypted, and the application is then rejected after the first reboot. The build stops with an error if the option is enabled. An existing `sdkconfig` keeps its old value, so disable the option there too. A device that already rejects its application for this reason needs the rebuilt application written again with `idf.py encrypted-flash`.
+
 ### 4. Build and Flash
 
 ```
