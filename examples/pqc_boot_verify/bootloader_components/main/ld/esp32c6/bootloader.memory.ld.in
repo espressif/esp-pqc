@@ -37,7 +37,7 @@ bootloader_stack_overhead = 0x2000; /* For safety margin between bootloader data
 bootloader_dram_seg_len = 0x5000;
 bootloader_iram_loader_seg_len = 0x7000;
 #elif defined(CONFIG_PQC_MEM_TLSF)
-bootloader_dram_seg_len = 0x6000;           /* 24 KB, 17.1 KB used */
+bootloader_dram_seg_len = 0x6000;           /* 24 KB, about 20 KB used */
 bootloader_iram_loader_seg_len = 0x9000;    /* 36 KB, 33.8 KB used */
 #else
 bootloader_dram_seg_len = 0x1C000;          /* 112 KB: 24 KB data + 8 KB s_tlsf_pool + 80 KB PQC stack */
