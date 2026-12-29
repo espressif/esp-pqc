@@ -4,7 +4,7 @@
 # esp-pqc CI pipeline
 #
 # Stages:
-#   build          — compile coverage on ESP-IDF v6.0 / v6.1 / master: test_apps Unity (both CI configs) + kem/signature on c3/c6/p4, pqc_boot_verify on c3/c5/c6, compile+mbedTLS-check of esp_hybrid_tls.
+#   build          — compile coverage on ESP-IDF v6.0 / v6.1 / v6.2: test_apps Unity (both CI configs) + kem/signature on c3/c6/p4, pqc_boot_verify on c3/c5/c6, compile+mbedTLS-check of esp_hybrid_tls.
 #   test           — host-side Python unit tests for the ML-DSA-65 signing tool.
 #   emulator_test  — boot firmware in esp-emu and assert on serial output: test_apps Unity suite, kem_basic / signature_basic benchmarks, and pqc_boot_verify Secure Boot.
 #
@@ -18,7 +18,7 @@ stages:
   - emulator_test
 
 variables:
-  # Submodules (liboqs, mbedtls) use ssh:// URLs the runner-helper can't authenticate, so skip them here (strategy "none") and fetch in before_script after rewriting ssh:// -> HTTPS with a token.
+  # Submodules (liboqs, mbedtls) have relative URLs that follow the URL of this repo (https in CI). The clone needs a token, so skip them here (strategy "none") and fetch them in before_script, which adds the token to https and ssh URLs.
   # Token preference in &setup_env: 1. $PQC_READ_TOKEN (masked read_repository token); 2. $CI_JOB_TOKEN (needs esp-pqc on the target repos' job-token allowlist).
   GIT_STRATEGY: clone
   GIT_DEPTH: 1
@@ -26,19 +26,21 @@ variables:
   # Default ESP-IDF image for the test/emulator jobs; build jobs sweep all of .idf_images.
   IDF_IMAGE: "espressif/idf:release-v6.0"
 
-# Every example builds on v6.0, v6.1 and master ("latest" is built from ESP-IDF master).
+# Every example builds on v6.0, v6.1 and v6.2.
 .idf_images: &idf_images
   - "espressif/idf:release-v6.0"
   - "espressif/idf:release-v6.1"
-  - "espressif/idf:latest"
+  - "espressif/idf:release-v6.2"
 
-# Rewrite the ssh:// submodule URLs to HTTPS with a token, then fetch them.
+# Add the token to the https and ssh URLs of this server, then fetch the submodules.
 # Kept as a hidden job so build jobs can reuse it via !reference and still add
 # their own steps.
 .setup_env:
   before_script: &setup_env
     - if [ -n "${PQC_READ_TOKEN}" ]; then CLONE_AUTH="oauth2:${PQC_READ_TOKEN}"; else CLONE_AUTH="gitlab-ci-token:${CI_JOB_TOKEN}"; fi
-    - git config --global url."https://${CLONE_AUTH}@${CI_SERVER_HOST}:${CI_SERVER_PORT}/".insteadOf "ssh://git@${CI_SERVER_HOST}:27227/"
+    - git config --global --replace-all url."https://${CLONE_AUTH}@${CI_SERVER_HOST}:${CI_SERVER_PORT}/".insteadOf "ssh://git@${CI_SERVER_HOST}:27227/"
+    # The relative URLs in .gitmodules resolve to https URLs, which need the token too.
+    - git config --global --add url."https://${CLONE_AUTH}@${CI_SERVER_HOST}:${CI_SERVER_PORT}/".insteadOf "https://${CI_SERVER_HOST}:${CI_SERVER_PORT}/"
     - git --version
     - git submodule update --init --recursive
 
