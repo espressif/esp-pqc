@@ -519,10 +519,12 @@ static bool verify_load_addresses(int segment_index, intptr_t load_addr,
   if (load_end == load_addr) {
     return true; // zero-length segments are fine
   }
-  assert(
-      load_end >
-      load_addr); // data_len<16MB is checked in verify_segment_header() which
-                  // is called before this, so this should always be true
+  /* The overlap checks need start < end. The end can wrap, mostly on chips with
+   * 32-bit flash addresses, where a segment may be almost 4 GB long. */
+  if (load_end < load_addr) {
+    reason = ESP_LOG_ATTR_STR("invalid end address");
+    goto invalid;
+  }
 
   if (esp_ptr_in_dram(load_addr_p) &&
       esp_ptr_in_dram(load_inclusive_end_p)) { /* Writing to DRAM */

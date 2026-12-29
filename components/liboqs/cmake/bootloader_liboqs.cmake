@@ -58,7 +58,11 @@ if(CONFIG_LIBOQS_ENABLED)
     include_directories("${UPSTREAM}/include" "${UPSTREAM}/ports")
 
     # ── Build the liboqs submodule directly ──────────────────────────
+    # Without a build type, liboqs sets the project-wide one to Release, and its
+    # -DNDEBUG removes every assert() of the bootloader (see the root CMakeLists.txt).
+    set(CMAKE_BUILD_TYPE None)
     add_subdirectory("${UPSTREAM}/liboqs" "${CMAKE_CURRENT_BINARY_DIR}/liboqs_build" EXCLUDE_FROM_ALL)
+    unset(CMAKE_BUILD_TYPE)
 
     # Disable PIC for all liboqs targets recursively
     function(disable_pic_for_all_targets dir)
