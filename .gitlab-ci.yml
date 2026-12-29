@@ -4,7 +4,7 @@
 # esp-pqc CI pipeline
 #
 # Stages:
-#   build          — compile coverage on ESP-IDF v6.0 / v6.1 / master: test_apps Unity (both CI configs) + kem/signature on c3/c6/p4, pqc_boot_verify on c3/c5/c6, compile+mbedTLS-check of esp_hybrid_tls.
+#   build          — compile coverage on ESP-IDF v6.0 / v6.1 / v6.2: test_apps Unity (both CI configs) + kem/signature on c3/c6/p4, pqc_boot_verify on c3/c5/c6, compile+mbedTLS-check of esp_hybrid_tls.
 #   test           — host-side Python unit tests for the ML-DSA-65 signing tool.
 #   emulator_test  — boot firmware in esp-emu and assert on serial output: test_apps Unity suite, kem_basic / signature_basic benchmarks, and pqc_boot_verify Secure Boot.
 #
@@ -26,11 +26,11 @@ variables:
   # Default ESP-IDF image for the test/emulator jobs; build jobs sweep all of .idf_images.
   IDF_IMAGE: "espressif/idf:release-v6.0"
 
-# Every example builds on v6.0, v6.1 and master ("latest" is built from ESP-IDF master).
+# Every example builds on v6.0, v6.1 and v6.2.
 .idf_images: &idf_images
   - "espressif/idf:release-v6.0"
   - "espressif/idf:release-v6.1"
-  - "espressif/idf:latest"
+  - "espressif/idf:release-v6.2"
 
 # Add the token to the https and ssh URLs of this server, then fetch the submodules.
 # Kept as a hidden job so build jobs can reuse it via !reference and still add
