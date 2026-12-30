@@ -1,0 +1,4 @@
+# CI: OTA slots after the factory app, so that the emulator tests can check the
+# fallback from a rejected app to a valid one.
+CONFIG_PARTITION_TABLE_TWO_OTA=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

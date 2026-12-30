@@ -14,6 +14,7 @@
 
 #include "sdkconfig.h"
 #include "ld.common"
+#include "pqc_mem_layout.h"
 
 #if !CONFIG_SECURE_ENABLE_TEE
 #define SRAM_SEG_START        (0x40800000)
@@ -28,7 +29,7 @@
 #if !defined(CONFIG_PQC_SECURE_BOOT_ENABLED)
 #define SRAM_SEG_END       0x4084e5a0   /* stock ESP-IDF ceiling */
 #elif defined(CONFIG_PQC_MEM_TLSF)
-#define SRAM_SEG_END       0x40848ba0
+#define SRAM_SEG_END       PQC_SRAM_BOUNDARY
 #else
 #define SRAM_SEG_END       0x40832ba0
 #endif
@@ -197,3 +198,5 @@ ALIGN_VECTOR_TABLE = 0x100;
     ASSERT ((__eh_frame_end > __eh_frame), "Error: eh_frame size is null!");
     ASSERT ((__eh_frame_hdr_end > __eh_frame_hdr), "Error: eh_frame_hdr size is null!");
 #endif
+
+#include "pqc_app_region_check.ld.in"

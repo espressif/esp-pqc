@@ -29,7 +29,7 @@ bootloader_stack_overhead = 0x2000; /* For safety margin between bootloader data
 /* PQC (ML-DSA-65) verification adds about 8.0 KB of liboqs code and 1.7 KB of glue
  * to the loader segment, and about 1.4 KB of rodata to dram_seg. The sizes below are
  * measured usage rounded up, not guesses. Keep them in step with SRAM_SEG_END in
- * ld/esp32s31/memory.ld.in and PQC_SRAM_BOUNDARY in pqc_bootloader_verify.c.
+ * ld/esp32s31/memory.ld.in and PQC_SRAM_BOUNDARY in pqc_mem_layout.h.
  *   PQC off - stock ESP-IDF layout, nothing extra reserved.
  *   TLSF    - pool and call stack sit just below the app SRAM ceiling, so dram_seg
  *             only needs bootloader data plus liboqs rodata.
@@ -64,11 +64,12 @@ MEMORY
  * 1. Check what the new value of bootloader_iram_loader_seg start is.
  * 2. Update the value in this assert.
  * 3. Update SRAM_DRAM_END in components/esp_system/ld/esp32s31/memory.ld.in to the same value.
+ *    With PQC_MEM_TLSF, update PQC_SRAM_BOUNDARY in pqc_mem_layout.h instead.
  */
 #if !defined(CONFIG_PQC_SECURE_BOOT_ENABLED)
 ASSERT(bootloader_iram_loader_seg_start == 0x2f06cfb0, "bootloader_iram_loader_seg_start inconsistent with SRAM_SEG_END in ld/esp32s31/memory.ld.in (PQC off)");
 #elif defined(CONFIG_PQC_MEM_TLSF)
-ASSERT(bootloader_iram_seg_start == 0x2f0672b0, "bootloader_iram_seg_start inconsistent with SRAM_SEG_END in ld/esp32s31/memory.ld.in (TLSF)");
+ASSERT(bootloader_iram_seg_start == 0x2f0672b0, "bootloader_iram_seg_start inconsistent with PQC_SRAM_BOUNDARY in pqc_mem_layout.h (TLSF)");
 #else
 ASSERT(bootloader_iram_seg_start == 0x2f0512b0, "bootloader_iram_seg_start inconsistent with SRAM_SEG_END in ld/esp32s31/memory.ld.in (Stack)");
 #endif

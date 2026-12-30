@@ -24,6 +24,7 @@ if(IDF_TARGET STREQUAL "esp32")
 endif()
 
 set(CUSTOM_MEMORY_LD_IN "${CMAKE_CURRENT_LIST_DIR}/bootloader_components/main/ld/${IDF_TARGET}/memory.ld.in")
+set(PQC_LAYOUT_INC "${CMAKE_CURRENT_LIST_DIR}/bootloader_components/esp_image_verify/include")
 set(CUSTOM_MEMORY_LD_OUT "${CMAKE_BINARY_DIR}/ld/memory.ld")
 message(STATUS "PQC: Using custom memory.ld.in from ${CUSTOM_MEMORY_LD_IN}")
 
@@ -37,10 +38,11 @@ add_custom_command(
         "-DCC=${CMAKE_C_COMPILER}"
         "-DSOURCE=${CUSTOM_MEMORY_LD_IN}"
         "-DTARGET=${CUSTOM_MEMORY_LD_OUT}"
-        "-DCFLAGS=-I\"${config_dir}\" -I\"${CMAKE_CURRENT_LIST_DIR}/bootloader_components/main/ld\" -I\"${IDF_PATH}/components/esp_system/ld\" -I\"${IDF_PATH}/components/esp_system/ld/${IDF_TARGET}\""
+        "-DCFLAGS=-I\"${config_dir}\" -I\"${PQC_LAYOUT_INC}\" -I\"${CMAKE_CURRENT_LIST_DIR}/bootloader_components/main/ld\" -I\"${IDF_PATH}/components/esp_system/ld\" -I\"${IDF_PATH}/components/esp_system/ld/${IDF_TARGET}\""
         -P "${IDF_PATH}/tools/cmake/linker_script_preprocessor.cmake"
     MAIN_DEPENDENCY "${CUSTOM_MEMORY_LD_IN}"
-    DEPENDS "${sdkconfig_header}"
+    DEPENDS "${sdkconfig_header}" "${PQC_LAYOUT_INC}/pqc_mem_layout.h"
+        "${CMAKE_CURRENT_LIST_DIR}/bootloader_components/main/ld/pqc_app_region_check.ld.in"
     COMMENT "PQC: Preprocessing custom memory.ld.in -> memory.ld"
     VERBATIM)
 
@@ -48,6 +50,10 @@ add_custom_target(pqc_memory_ld_preprocess DEPENDS "${CUSTOM_MEMORY_LD_OUT}")
 add_dependencies(__idf_esp_system pqc_memory_ld_preprocess)
 
 target_link_directories(__idf_esp_system BEFORE INTERFACE "${CMAKE_BINARY_DIR}/ld")
+
+# Relink the app when the script changes. ESP-IDF only tracks its own memory.ld.
+idf_build_get_property(project_elf EXECUTABLE)
+set_property(TARGET ${project_elf} APPEND PROPERTY LINK_DEPENDS "${CUSTOM_MEMORY_LD_OUT}")
 
 idf_build_get_property(build_dir BUILD_DIR)
 idf_build_get_property(project_bin PROJECT_BIN)

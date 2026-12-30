@@ -1,0 +1,19 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Included by ld/<target>/memory.ld.in for the app link.
+ *
+ * The bootloader copies IRAM code and .data into SRAM, then PQC verification
+ * overwrites its borrowed region, then the app starts. .data is the last loaded
+ * section in SRAM, so it must end below that region. .bss, .noinit and the heap
+ * are not loaded from the image and may use it, but .noinit data in the region
+ * does not survive a reset. */
+#include "pqc_mem_layout.h"
+
+#if defined(CONFIG_PQC_MEM_TLSF)
+ASSERT(_data_end <= PQC_TEMP_REGION_START,
+       "App IRAM code and initialized data overlap the memory used by PQC verification at boot. Reduce them or move them out of internal RAM. See Memory Strategies in the README.")
+#endif

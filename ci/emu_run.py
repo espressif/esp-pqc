@@ -53,7 +53,8 @@ def _esptool_major() -> int:
         return 4
 
 
-def merge_binary(build_dir: str, chip: str, out_path: str) -> str:
+def merge_binary(build_dir: str, chip: str, out_path: str,
+                 extra_files=()) -> str:
     """Produce a single merged flash image from an ESP-IDF build dir.
 
     Reads flasher_args.json (in every modern IDF build) to stay independent of build-dir layout; esptool flags differ between v4 (merge_bin/--flash_mode) and v5 (merge-bin/--flash-mode), so we pick them from the installed major version.
@@ -69,6 +70,11 @@ def merge_binary(build_dir: str, chip: str, out_path: str) -> str:
     flash_files = fa.get("flash_files", {})
     if not flash_files:
         sys.exit(f"[emu_run] ERROR: no flash_files in {fa_path}")
+    # Key by number, so an extra file replaces the build's file at that offset.
+    flash_files = {int(offset, 0): name for offset, name in flash_files.items()}
+    for spec in extra_files:
+        offset, _, name = spec.partition("=")
+        flash_files[int(offset, 0)] = name
 
     if _esptool_major() >= 5:
         sub, fm, ff, fs = "merge-bin", "--flash-mode", "--flash-freq", "--flash-size"
@@ -82,8 +88,8 @@ def merge_binary(build_dir: str, chip: str, out_path: str) -> str:
         ff, settings.get("flash_freq", "keep"),
         fs, settings.get("flash_size", "keep"),
     ]
-    for offset, fname in sorted(flash_files.items(), key=lambda kv: int(kv[0], 0)):
-        cmd += [offset, fname]
+    for offset, fname in sorted(flash_files.items()):
+        cmd += [hex(offset), fname]
 
     res = _run(cmd, cwd=build_dir)
     if res.returncode != 0:
@@ -172,6 +178,10 @@ def main() -> int:
                     help="extra regex that, if seen, fails the run (repeatable)")
     ap.add_argument("--timeout", type=int, default=180)
     ap.add_argument("--merged-name", default="emu_merged.bin")
+    ap.add_argument("--flash-file", action="append", default=[],
+                    metavar="OFFSET=FILE",
+                    help="write FILE (relative to the build dir) at OFFSET, in "
+                         "addition to or instead of the build's file (repeatable)")
     ap.add_argument("--emu-arg", action="append", default=[],
                     help="extra argument passed through to esp-emu (repeatable)")
     args = ap.parse_args()
@@ -179,7 +189,8 @@ def main() -> int:
     if not args.expect:
         args.expect = [r".+"]  # at least require *some* output
 
-    merged = merge_binary(args.build_dir, args.chip, args.merged_name)
+    merged = merge_binary(args.build_dir, args.chip, args.merged_name,
+                          args.flash_file)
     return run_emulator(merged, args.chip, args.expect, args.fail,
                         args.timeout, args.emu_arg)
 

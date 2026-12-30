@@ -109,6 +109,8 @@ The options are under **Component config > PQC Secure Boot**:
 
 Secure Boot V2 has to be enabled as well, under **Security features**: select Secure Boot V2 and set the path to the signing key from step 1. The bundled `sdkconfig.defaults` already enables Secure Boot V2 and flash encryption in development mode.
 
+With flash encryption, keep `SECURE_FLASH_ENCRYPT_ONLY_IMAGE_LEN_IN_APP_PART` disabled, as `sdkconfig.defaults` does. ESP-IDF enables it by default, but it leaves the PQC signature block unencrypted, and the application is then rejected after the first reboot. The build stops with an error if the option is enabled. An existing `sdkconfig` keeps its old value, so disable the option there too. A device that already rejects its application for this reason needs the rebuilt application written again with `idf.py encrypted-flash`.
+
 ### 4. Build and Flash
 
 ```
@@ -189,6 +191,11 @@ Verification needs more RAM than the bootloader normally has available, so `PQC_
 
 Both are link-time budgets rather than a loss of usable RAM: an application that allocates at run time is unaffected, while one that exceeds the static window fails to link. With `PQC_SECURE_BOOT_ENABLED` off, the layout matches stock ESP-IDF.
 
+With the TLSF strategy, the bootloader copies the application's IRAM code and initialized data (`.data`) into SRAM before verification runs, so they must not reach the borrowed region. By default this region is the top 56 KB (pool plus call stack) of the application SRAM. The application build checks this at link time, and the bootloader refuses to load an image that overlaps the region. Zero-initialized data (`.bss`) and the heap are not affected. Data marked `__NOINIT_ATTR` loses its value at every reset if it lies in the region.
+
+> [!IMPORTANT]
+> Build the bootloader and the application with the same `PQC_SECURE_BOOT_ENABLED`, `PQC_MEMORY_STRATEGY`, `PQC_TLSF_POOL_SIZE_KB` and `PQC_CALL_STACK_SIZE_KB`. The link-time check uses the values from the application's build. An OTA update does not replace the bootloader, so keep the values of the bootloader that is already on the device. Otherwise an application can pass its build and then be rejected at boot.
+
 ## Signing Tool Reference
 
 [scripts/pqc_sign.py](scripts/pqc_sign.py) supports the following commands:
@@ -211,6 +218,10 @@ The build calls the `sign` command itself, so you normally use `keygen` and `hea
 * **The bootloader runs out of memory.** Increase `PQC_TLSF_POOL_SIZE_KB`, or keep `PQC_MLD_REDUCE_RAM` enabled to trade speed for RAM.
 
 * **The application fails to link after enabling the feature.** The static data of the application no longer fits under the lowered ceiling. Switch to the TLSF strategy if you are using the stack strategy, or move large static buffers to run-time allocation.
+
+* **The application link fails with `App IRAM code and initialized data overlap the memory used by PQC verification at boot`.** Move code out of IRAM, or make large initialized buffers `const` or allocate them at run time. A smaller `PQC_TLSF_POOL_SIZE_KB` helps only if the bootloader is rebuilt and flashed with the same value.
+
+* **The bootloader logs `overlaps PQC verification memory`.** The IRAM code or `.data` of the application reaches the memory that this bootloader uses for verification. The application was built with other PQC settings than the bootloader, or before the link-time check existed. Rebuild it with the settings of the bootloader on the device. See [Memory Strategies](#memory-strategies).
 
 * **Program upload failure.** The hardware connection may not be correct: run `idf.py -p PORT monitor` and reboot your board to see whether there is any output. The download baud rate may also be too high: lower it in the `menuconfig` menu and try again.
 

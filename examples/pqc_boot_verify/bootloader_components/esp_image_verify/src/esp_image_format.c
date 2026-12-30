@@ -33,6 +33,7 @@
 
 #if defined(CONFIG_PQC_SECURE_BOOT_ENABLED) && defined(BOOTLOADER_BUILD)
 #include "pqc_bootloader_verify.h"
+#include "pqc_mem_layout.h"
 #include "pqc_sig_block.h"
 #endif
 
@@ -546,6 +547,18 @@ static bool verify_load_addresses(int segment_index, intptr_t load_addr,
       reason = ESP_LOG_ATTR_STR("overlaps bootloader data");
       goto invalid;
     }
+
+#if defined(CONFIG_PQC_MEM_TLSF)
+    /* PQC verification runs after the segments are loaded and overwrites this
+     * region. The app linker script checks this too, but the app may have been
+     * built with a different pool or stack size than this bootloader. */
+    if (bootloader_util_regions_overlap(PQC_TEMP_REGION_START,
+                                        PQC_SRAM_BOUNDARY, load_addr,
+                                        load_end)) {
+      reason = ESP_LOG_ATTR_STR("overlaps PQC verification memory");
+      goto invalid;
+    }
+#endif
 
     /* LAST DRAM CHECK (recursive): for D/IRAM, check the equivalent IRAM
        addresses if needed

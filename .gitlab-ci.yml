@@ -122,6 +122,8 @@ build_pqc_boot_verify:
     - python scripts/pqc_sign.py keygen --keys-dir keys/ --force
     - python scripts/pqc_sign.py header --pk keys/pqc_ml_dsa_65_public.bin
       --output bootloader_components/esp_image_verify/include/pqc_public_key.h
+    # The emulated targets need OTA slots for the fallback cases of emu_pqc_boot_verify. c5 builds the default configuration.
+    - if [ "${IDF_TARGET}" != "esp32c5" ]; then export SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.two_ota"; fi
     # Now configure (sees the key present -> real passing target) and build.
     - idf.py set-target ${IDF_TARGET}
     - idf.py build      # pqc_sign.py sign runs automatically after gen_project_binary
@@ -265,16 +267,42 @@ emu_signature_basic:
       --expect "=== VERIFY Performance Statistics"
       --timeout 600
 
-# Hybrid PQC Secure Boot: boot the bootloader in the emulator and confirm ML-DSA-65 image verification reaches "PQC verification successful" — a real gate (not allow_failure). esp-emu covers c3 and c6 of the c3/c5/c6 build set; c5 is compile-only.
+# Hybrid PQC Secure Boot: boot the bootloader in the emulator and confirm that a valid app still starts after the reset that enables flash encryption, and that the bootloader falls back to a valid app in ota_0 when the factory app has a bad PQC signature block or overlaps the PQC memory — a real gate (not allow_failure). esp-emu covers c3 and c6 of the c3/c5/c6 build set; c5 is compile-only.
 # One concrete job per emulated target so each pulls exactly its own target's build artifact (parallel:matrix can't map 1:1 onto a needs:matrix, and all builds share examples/pqc_boot_verify/build).
 .emu_pqc_boot_verify_base:
   extends: .emu_base
+  variables:
+    BUILD_DIR: examples/pqc_boot_verify/build
   script:
     - >
       python ci/emu_run.py
-      --build-dir examples/pqc_boot_verify/build
+      --build-dir ${BUILD_DIR}
       --chip ${IDF_TARGET}
       --expect "PQC verification successful"
+      --expect "Flash encryption completed"
+      --expect "PQC verification is also enabled"
+      --timeout 300
+    - python ci/pqc_bad_image.py signature ${BUILD_DIR}/pqc_boot_verify.bin ${BUILD_DIR}/bad_signature.bin --chip ${IDF_TARGET}
+    - >
+      python ci/emu_run.py
+      --build-dir ${BUILD_DIR}
+      --chip ${IDF_TARGET}
+      --flash-file 0x20000=bad_signature.bin
+      --flash-file 0x120000=pqc_boot_verify.bin
+      --expect "PQC: Bad magic"
+      --expect "Loaded app from partition at offset 0x120000"
+      --expect "PQC verification is also enabled"
+      --timeout 300
+    - python ci/pqc_bad_image.py overlap ${BUILD_DIR}/pqc_boot_verify.bin ${BUILD_DIR}/bad_overlap.bin --chip ${IDF_TARGET}
+    - >
+      python ci/emu_run.py
+      --build-dir ${BUILD_DIR}
+      --chip ${IDF_TARGET}
+      --flash-file 0x20000=bad_overlap.bin
+      --flash-file 0x120000=pqc_boot_verify.bin
+      --expect "overlaps PQC verification memory"
+      --expect "Loaded app from partition at offset 0x120000"
+      --expect "PQC verification is also enabled"
       --timeout 300
 
 emu_pqc_boot_verify:

@@ -15,6 +15,7 @@
 #include "esp_rom_sys.h"
 
 #include "pqc_bootloader_verify.h"
+#include "pqc_mem_layout.h"
 #include "pqc_public_key.h"
 #include "pqc_sig_block.h"
 #include "pqc_stack.h"
@@ -22,6 +23,12 @@
 #include "tlsf.h"
 #include <oqs/oqs.h>
 #include "esp_liboqs.h"
+
+/* image_len ends before the PQC signature block. Encrypting only image_len bytes
+ * would leave the block in plain text, and later boots would reject the app. */
+#if defined(CONFIG_SECURE_FLASH_ENCRYPT_ONLY_IMAGE_LEN_IN_APP_PART)
+#error "PQC secure boot needs CONFIG_SECURE_FLASH_ENCRYPT_ONLY_IMAGE_LEN_IN_APP_PART disabled"
+#endif
 
 /* C3/C5/C6: cycle count via rv_utils (PCCR); other RISC-V: rdcycle. */
 #if defined(CONFIG_IDF_TARGET_ESP32C3) ||                                      \
@@ -58,28 +65,6 @@ static const char *TAG = "PQC";
 #define ALIGN_UP(num, align) (((num) + ((align) - 1)) & ~((align) - 1))
 #define FLASH_SECTOR_SIZE 0x1000u
 
-#if defined(CONFIG_PQC_MEM_TLSF)
-/* Pool + stack at high end of app SRAM/DRAM (see ld/<target>/memory.ld.in). */
-#define TLSF_POOL_SIZE (CONFIG_PQC_TLSF_POOL_SIZE_KB * 1024u)
-#define PQC_STACK_SIZE (CONFIG_PQC_CALL_STACK_SIZE_KB * 1024u)
-#define PQC_TEMP_REGION_SIZE (TLSF_POOL_SIZE + PQC_STACK_SIZE)
-#if defined(CONFIG_IDF_TARGET_ESP32C5)
-#define PQC_SRAM_BOUNDARY 0x40848ba0u
-#elif defined(CONFIG_IDF_TARGET_ESP32C6)
-#define PQC_SRAM_BOUNDARY 0x40868910u
-#elif defined(CONFIG_IDF_TARGET_ESP32C3)
-#define PQC_SRAM_BOUNDARY 0x3FCC8F10u
-#elif defined(CONFIG_IDF_TARGET_ESP32S31)
-#define PQC_SRAM_BOUNDARY 0x2f0672b0u
-#else
-#error                                                                         \
-    "PQC_SRAM_BOUNDARY not defined for this target — add an entry here and in ld/<target>/memory.ld.in"
-#endif
-#define PQC_TEMP_REGION_START (PQC_SRAM_BOUNDARY - PQC_TEMP_REGION_SIZE)
-#define PQC_STACK_START (PQC_TEMP_REGION_START + TLSF_POOL_SIZE)
-#define PQC_STACK_END (PQC_STACK_START + PQC_STACK_SIZE)
-#endif
-
 #define PQC_STACK_FILL_PATTERN 0x5A5AA5A5u
 #define PQC_PROFILE_CPU_MHZ 80u
 #define PQC_HASH_CHUNK_SIZE (64u * 1024u)
@@ -89,18 +74,18 @@ static const char *TAG = "PQC";
  * nothing, because the verify call creates no OQS_SIG object. */
 static tlsf_t s_tlsf_heap = NULL;
 
-static esp_err_t tlsf_ensure_init(void) {
-  if (s_tlsf_heap != NULL) {
-    return ESP_OK;
-  }
+/* Always builds a new pool, even if s_tlsf_heap is set. The pool lies in app
+ * SRAM, and the bootloader loads an image there before it checks the signature,
+ * so a pool left by an earlier failed verification may be overwritten. */
+static esp_err_t tlsf_rebuild_pool(void) {
   void *pool = (void *)PQC_TEMP_REGION_START;
-  s_tlsf_heap = tlsf_create_with_pool(pool, TLSF_POOL_SIZE, TLSF_POOL_SIZE);
+  s_tlsf_heap = tlsf_create_with_pool(pool, PQC_TLSF_POOL_SIZE, PQC_TLSF_POOL_SIZE);
   if (s_tlsf_heap == NULL) {
     ESP_EARLY_LOGE(TAG, "TLSF pool init failed");
     return ESP_ERR_NO_MEM;
   }
 #ifdef CONFIG_PQC_DEBUG_VERBOSE
-  ESP_EARLY_LOGI(TAG, "TLSF pool initialised (%u bytes) at %p", TLSF_POOL_SIZE,
+  ESP_EARLY_LOGI(TAG, "TLSF pool initialised (%u bytes) at %p", PQC_TLSF_POOL_SIZE,
                  pool);
 #endif
   return ESP_OK;
@@ -110,7 +95,7 @@ static esp_err_t tlsf_ensure_init(void) {
  * pool. mldsa-native calls it for its large temporaries through the
  * MLD_CUSTOM_ALLOC hook. */
 void *esp_pqc_custom_alloc(size_t size) {
-  if (s_tlsf_heap == NULL && tlsf_ensure_init() != ESP_OK) {
+  if (s_tlsf_heap == NULL) {
     return NULL;
   }
   void *p = tlsf_malloc(s_tlsf_heap, size);
@@ -277,7 +262,7 @@ esp_err_t pqc_bootloader_verify(uint32_t pqc_block_flash_addr,
   esp_err_t err;
 
 #if defined(CONFIG_PQC_MEM_TLSF)
-  if (tlsf_ensure_init() != ESP_OK) {
+  if (tlsf_rebuild_pool() != ESP_OK) {
     return ESP_ERR_IMAGE_INVALID;
   }
 #ifdef CONFIG_PQC_DEBUG_VERBOSE
