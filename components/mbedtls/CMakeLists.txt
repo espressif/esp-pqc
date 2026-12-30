@@ -39,6 +39,38 @@ if(CONFIG_MBEDTLS_USE_BUNDLED_PQC)
     set(COMPONENT_DIR "${_idf_mbedtls_dir}")
     include("${_idf_mbedtls_dir}/CMakeLists.txt")
     set(COMPONENT_DIR "${_saved_component_dir}")
+
+    # ESP-IDF's CMakeLists registers its include dirs relative to COMPONENT_DIR, so they
+    # point into ESP-IDF's mbedTLS tree, while add_subdirectory(mbedtls) builds the library
+    # from the submodule. Components that use mbedtls would then compile against headers
+    # that differ from the ones the library was built with. Point them at the submodule;
+    # the port/ dirs belong to ESP-IDF's component and are left alone.
+    set(_esp_pqc_bundled_dir "${CMAKE_CURRENT_LIST_DIR}/mbedtls")
+    function(_esp_pqc_use_bundled_headers dirs_var)
+        set(_out "")
+        foreach(_dir ${${dirs_var}})
+            if(NOT _dir MATCHES "^\\$<")  # leave generator expressions alone
+                get_filename_component(_dir "${_dir}" ABSOLUTE BASE_DIR "${_idf_mbedtls_dir}")
+                string(REPLACE "${_idf_mbedtls_dir}/mbedtls/" "${_esp_pqc_bundled_dir}/" _dir "${_dir}/")
+                string(REGEX REPLACE "/$" "" _dir "${_dir}")
+            endif()
+            list(APPEND _out "${_dir}")
+        endforeach()
+        set(${dirs_var} "${_out}" PARENT_SCOPE)
+    endfunction()
+
+    foreach(_prop INCLUDE_DIRECTORIES INTERFACE_INCLUDE_DIRECTORIES)
+        get_target_property(_dirs ${COMPONENT_LIB} ${_prop})
+        if(_dirs)
+            _esp_pqc_use_bundled_headers(_dirs)
+            set_target_properties(${COMPONENT_LIB} PROPERTIES ${_prop} "${_dirs}")
+        endif()
+    endforeach()
+    idf_component_get_property(_dirs mbedtls INCLUDE_DIRS)
+    if(_dirs)
+        _esp_pqc_use_bundled_headers(_dirs)
+        idf_component_set_property(mbedtls INCLUDE_DIRS "${_dirs}")
+    endif()
 else()
     message(STATUS "mbedtls: building DEFAULT ESP-IDF mbedTLS "
                    "(${_idf_mbedtls_dir}/mbedtls); PQC additions disabled")
